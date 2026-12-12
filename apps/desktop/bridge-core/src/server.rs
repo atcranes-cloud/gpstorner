@@ -57,6 +57,7 @@ fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_m
 
 impl Bridge {
     pub fn start(cfg: Config) -> Result<Bridge, String> {
+        crate::exec::ensure_tool_path();
         let server = Server::http(("127.0.0.1", cfg.port)).map_err(|e| format!("Cannot listen on 127.0.0.1:{}: {e}", cfg.port))?;
         let port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(cfg.port);
         let mut origins: HashSet<String> = [format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}"), "http://localhost:5173".into(), "http://127.0.0.1:5173".into()].into_iter().collect();
@@ -177,6 +178,26 @@ fn handle(sh: &Shared, mut req: Request) {
         for d in &sh.drivers { tools.extend(d.tools()); }
         return respond_json(req, 200, json!({ "name": "gpstorner-bridge", "version": VERSION, "platform": format!("{} {}", std::env::consts::OS, std::env::consts::ARCH), "tools": tools }), &cors);
     }
+    if path == "/api/open" && method == Method::Post {
+        // Opens one of a FIXED set of pages in the default browser / App Store (desktop webviews
+        // cannot open external links themselves). No arbitrary URLs are accepted.
+        let mut body = String::new();
+        let _ = req.as_reader().take(1024).read_to_string(&mut body);
+        let target = serde_json::from_str::<Value>(&body).ok().and_then(|v| v.get("target").and_then(Value::as_str).map(str::to_owned)).unwrap_or_default();
+        let url = match target.as_str() {
+            "xcode" => if cfg!(target_os = "macos") { "macappstore://apps.apple.com/app/id497799835" } else { "https://apps.apple.com/app/xcode/id497799835" },
+            "platform-tools" => "https://developer.android.com/tools/releases/platform-tools",
+            "docs" => "https://github.com/atcranes-cloud/gpstorner/blob/main/docs/installation/INSTALL.cs.md",
+            _ => return respond_json(req, 400, json!({ "error": "Unknown target" }), &cors),
+        };
+        let r = if cfg!(target_os = "macos") { crate::exec::run("open", &[url], Duration::from_secs(10)) }
+            else if cfg!(windows) { crate::exec::run("rundll32", &["url.dll,FileProtocolHandler", url], Duration::from_secs(10)) }
+            else { crate::exec::run("xdg-open", &[url], Duration::from_secs(10)) };
+        return respond_json(req, 200, json!({ "ok": r.code == 0, "url": url }), &cors);
+    }
+    if path == "/api/diagnostics" && method == Method::Get {
+        return respond_json(req, 200, diagnostics(sh), &cors);
+    }
     if path == "/api/devices" && method == Method::Get {
         let refresh = query.split('&').any(|p| p == "refresh" || p.starts_with("refresh="));
         return respond_json(req, 200, json!({ "devices": list_devices(sh, refresh) }), &cors);
@@ -251,4 +272,38 @@ fn serve_static(sh: &Shared, req: Request, path: &str) {
     r.add_header(h("X-Frame-Options", "DENY"));
     if mime(&file).starts_with("text/html") { r.add_header(h("Content-Security-Policy", CSP)); }
     let _ = req.respond(r);
+}
+
+/// Raw output of every tool the bridge relies on – shown in the app (Devices → Diagnostics) so a
+/// user can see exactly why a device is missing. Local only, behind the pairing code.
+fn diagnostics(sh: &Shared) -> Value {
+    use crate::exec::run;
+    let t = Duration::from_secs(30);
+    let clip = |s: &str, n: usize| -> String { let s = s.trim(); if s.len() <= n { s.to_string() } else { format!("{}…", &s[..s.char_indices().take_while(|(i, _)| *i < n).last().map(|(i, c)| i + c.len_utf8()).unwrap_or(0)]) } };
+    let mut checks: Vec<Value> = vec![];
+    let mut add = |label: &str, cmd: &str, args: &[&str]| {
+        let o = run(cmd, args, t);
+        checks.push(json!({ "label": label, "command": format!("{} {}", cmd, args.join(" ")), "exit": o.code, "missing": o.missing, "stdout": clip(&o.stdout, 6000), "stderr": clip(&o.stderr, 2000) }));
+    };
+    if cfg!(target_os = "macos") || std::env::var_os("GPSTORNER_FORCE_IOS").is_some() {
+        add("Xcode path", "xcode-select", &["-p"]);
+        add("Xcode version", "xcodebuild", &["-version"]);
+        add("devicectl", "xcrun", &["--find", "devicectl"]);
+        add("iPhones/iPads (devicectl)", "xcrun", &["devicectl", "list", "devices"]);
+        add("Booted simulators", "xcrun", &["simctl", "list", "devices", "booted"]);
+    }
+    let adb = std::env::var("ADB").unwrap_or_else(|_| "adb".into());
+    add("Android (adb)", &adb, &["devices", "-l"]);
+    if cfg!(target_os = "macos") {
+            checks.push(json!({ "label": "DEVELOPER_DIR (set by GPSTorner)", "command": "", "exit": 0, "missing": false, "stdout": std::env::var("DEVELOPER_DIR").unwrap_or_else(|_| "(not set)".into()), "stderr": "" }));
+    }
+    let devices = list_devices(sh, true);
+    json!({
+        "version": VERSION,
+        "platform": format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+        "path": std::env::var("PATH").unwrap_or_default(),
+        "devicesFound": devices.len(),
+        "devices": devices.iter().map(|d| json!({ "name": d.name, "kind": d.kind, "state": d.state, "detail": d.detail })).collect::<Vec<_>>(),
+        "checks": checks,
+    })
 }

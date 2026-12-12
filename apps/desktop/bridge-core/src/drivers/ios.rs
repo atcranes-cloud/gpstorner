@@ -111,8 +111,13 @@ impl Driver for Ios {
         let dir = std::env::temp_dir().join(format!("gpst-{}-{}", std::process::id(), crate::token::make_token(8)));
         if std::fs::create_dir(&dir).is_ok() {
             let file = dir.join("devices.json");
-            let r = run("xcrun", &["devicectl", "list", "devices", "--json-output", &file.to_string_lossy(), "--quiet"], LONG);
-            if r.code == 0 { if let Ok(txt) = std::fs::read_to_string(&file) { out.extend(parse_devicectl(&txt)); } }
+            let path = file.to_string_lossy().to_string();
+            let r = run("xcrun", &["devicectl", "list", "devices", "--json-output", &path, "--quiet"], LONG);
+            if r.code != 0 && !file.exists() {
+                // older/newer devicectl builds may reject the flag order – retry with the plain form
+                let _ = run("xcrun", &["devicectl", "list", "devices", "--json-output", &path], LONG);
+            }
+            if file.exists() { if let Ok(txt) = std::fs::read_to_string(&file) { out.extend(parse_devicectl(&txt)); } }
             let _ = std::fs::remove_dir_all(&dir);
         }
         let sim = run("xcrun", &["simctl", "list", "devices", "booted", "-j"], SHORT);

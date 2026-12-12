@@ -1,4 +1,6 @@
-import { Smartphone, RefreshCw, Plug, Unplug, Usb, Wifi, Monitor, ExternalLink, CheckCircle2, XCircle, Send, Ban } from 'lucide-react';
+import { useState } from 'react';
+import { Smartphone, RefreshCw, Plug, Unplug, Usb, Wifi, Monitor, ExternalLink, CheckCircle2, XCircle, Send, Ban, AlertTriangle, Stethoscope, Copy } from 'lucide-react';
+import type { BridgeDiagnostics } from '../bridge/client';
 import type { BridgeDevice, DeviceState } from '@gpstorner/shared-types';
 import { useApp } from '../store/app';
 import { useBridge } from '../bridge/store';
@@ -20,6 +22,26 @@ export function DevicesPanel() {
   const isHttpsPage = typeof location !== 'undefined' && location.protocol === 'https:';
   const isSafari = typeof navigator !== 'undefined' && /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
   const bridgeHttp = settings.bridgeUrl.startsWith('http:');
+  const [diag, setDiag] = useState<BridgeDiagnostics | null>(null);
+  const [diagState, setDiagState] = useState<'idle' | 'running' | 'error' | 'copied'>('idle');
+  const [diagError, setDiagError] = useState<string | null>(null);
+  const tools = b.info?.tools ?? {};
+  const onMac = !!b.info && /^(macos|darwin)/i.test(b.info.platform);
+  const missingXcode = onMac && (tools.xcode?.available === false || tools.devicectl?.available === false || tools.xcrun?.available === false);
+
+  const openTarget = (target: 'xcode' | 'platform-tools') => {
+    const fallback = target === 'xcode' ? 'https://apps.apple.com/app/xcode/id497799835' : 'https://developer.android.com/tools/releases/platform-tools';
+    if (b.client) void b.client.open(target).catch(() => window.open(fallback, '_blank', 'noopener'));
+    else window.open(fallback, '_blank', 'noopener');
+  };
+  const runDiag = async () => {
+    if (!b.client) return;
+    setDiagState('running'); setDiagError(null);
+    try { setDiag(await b.client.diagnostics()); setDiagState('idle'); }
+    catch (e) { setDiagState('error'); setDiagError(e instanceof Error && /404|Not found/i.test(e.message) ? t('dev.diagUnavailable') : String(e instanceof Error ? e.message : e)); }
+  };
+  const report = diag ? [`GPSTorner ${diag.version} · ${diag.platform} · devices: ${diag.devicesFound}`, ...diag.devices.map((d) => `- ${d.name} [${d.kind}] ${d.state}${d.detail ? ` – ${d.detail}` : ''}`), '', ...diag.checks.map((c) => `## ${c.label}\n$ ${c.command}\nexit ${c.exit}${c.missing ? ' (not found)' : ''}\n${c.stdout}${c.stderr ? `\n[stderr] ${c.stderr}` : ''}`), '', `PATH=${diag.path}`].join('\n') : '';
+  const copyReport = async () => { try { await navigator.clipboard.writeText(report); setDiagState('copied'); setTimeout(() => setDiagState('idle'), 1500); } catch { /* clipboard unavailable */ } };
 
   const effState = (d: BridgeDevice): DeviceState => {
     if (b.active.has(d.id) && d.state === 'connected') {
@@ -64,6 +86,14 @@ export function DevicesPanel() {
           )}
         </div>
 
+        {b.status === 'connected' && missingXcode && (
+          <div className="card space-y-2 border-warning/40 p-3.5" data-testid="xcode-missing">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-warning"><AlertTriangle size={15} />{t('dev.xcodeTitle')}</div>
+            <p className="text-[12px] leading-relaxed text-muted">{t('dev.xcodeText')}</p>
+            <button className="btn btn-primary btn-sm w-full" onClick={() => openTarget('xcode')}><ExternalLink size={13} />{t('dev.xcodeBtn')}</button>
+          </div>
+        )}
+
         {b.status === 'connected' && (b.devices.length === 0 ? <Empty text={t('dev.noDevices')} /> : (
           <ul className="space-y-2" data-testid="device-list">
             {b.devices.map((d) => {
@@ -96,6 +126,28 @@ export function DevicesPanel() {
             })}
           </ul>
         ))}
+        {b.status === 'connected' && (
+          <div className="card space-y-2 p-3.5" data-testid="diagnostics">
+            <div className="flex items-center gap-2 text-[13px] font-semibold"><Stethoscope size={14} />{t('dev.diag')}</div>
+            <p className="text-[11.5px] text-muted">{t('dev.diagHint')}</p>
+            <div className="flex gap-2">
+              <button className="btn btn-sm flex-1" onClick={() => void runDiag()} disabled={diagState === 'running'}>{diagState === 'running' ? t('dev.diagRunning') : t('dev.diagRun')}</button>
+              {diag && <button className="btn btn-sm" onClick={() => void copyReport()}><Copy size={13} />{diagState === 'copied' ? t('dev.diagCopied') : t('dev.diagCopy')}</button>}
+            </div>
+            {diagError && <div className="text-[11.5px] text-danger">{diagError}</div>}
+            {diag && (
+              <div className="space-y-2">
+                {diag.checks.map((c) => (
+                  <details key={c.label} className="rounded-lg bg-bg px-2.5 py-1.5 text-[11.5px]" open={c.exit !== 0}>
+                    <summary className="flex cursor-pointer items-center gap-1.5">{c.exit === 0 ? <CheckCircle2 size={12} className="text-success" /> : <XCircle size={12} className="text-danger" />}<span>{c.label}</span></summary>
+                    {c.command && <div className="mt-1 font-mono text-muted">$ {c.command}</div>}
+                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px]">{(c.missing ? 'not found\n' : '') + (c.stdout || '') + (c.stderr ? `\n${c.stderr}` : '')}</pre>
+                  </details>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <a className="btn btn-sm btn-ghost w-full" href="../docs/#bridge" target="_blank" rel="noopener"><ExternalLink size={13} />{t('dev.howTo')}</a>
       </div>
     </div>

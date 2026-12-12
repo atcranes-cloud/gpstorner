@@ -65,3 +65,41 @@ pub fn tail(o: &Output, max: usize) -> String {
     let s = lines[lines.len().saturating_sub(3)..].join(" ");
     s.chars().take(max).collect()
 }
+
+/// Apps started from Finder/Dock (macOS) or the Start menu get a minimal PATH, so developer tools
+/// installed by Homebrew or Android Studio are not found. Add their standard install locations.
+pub fn ensure_tool_path() {
+    let mut extra: Vec<std::path::PathBuf> = vec![];
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from);
+    for var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
+        if let Some(p) = std::env::var_os(var) { extra.push(std::path::PathBuf::from(p).join("platform-tools")); }
+    }
+    if cfg!(target_os = "macos") {
+        for p in ["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"] { extra.push(p.into()); }
+        // devicectl ships only with full Xcode. If the active developer dir is the Command Line Tools
+        // but Xcode is installed, use Xcode (same effect as `sudo xcode-select -s`, for GPSTorner only).
+        if std::env::var_os("DEVELOPER_DIR").is_none() {
+            let active = run("xcode-select", &["-p"], Duration::from_secs(5)).stdout;
+            if !active.contains(".app/") {
+                let mut apps: Vec<_> = std::fs::read_dir("/Applications").into_iter().flatten().flatten()
+                    .map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("Xcode") && n.ends_with(".app")))
+                    .map(|p| p.join("Contents/Developer")).filter(|p| p.is_dir()).collect();
+                apps.sort(); // "Xcode.app" sorts before "Xcode-beta.app"? prefer exact Xcode.app below
+                let pick = apps.iter().find(|p| p.starts_with("/Applications/Xcode.app")).or(apps.first()).cloned();
+                if let Some(dev) = pick { std::env::set_var("DEVELOPER_DIR", dev); }
+            }
+        }
+        if let Some(h) = &home { extra.push(h.join("Library/Android/sdk/platform-tools")); }
+    } else if cfg!(windows) {
+        if let Some(l) = std::env::var_os("LOCALAPPDATA") { extra.push(std::path::PathBuf::from(l).join("Android\\Sdk\\platform-tools")); }
+    } else if let Some(h) = &home {
+        extra.push(h.join("Android/Sdk/platform-tools"));
+        extra.push("/usr/local/bin".into());
+    }
+    let current: Vec<std::path::PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    let mut all = current.clone();
+    for e in extra { if e.is_dir() && !all.contains(&e) { all.push(e); } }
+    if all.len() != current.len() {
+        if let Ok(joined) = std::env::join_paths(&all) { std::env::set_var("PATH", joined); }
+    }
+}
