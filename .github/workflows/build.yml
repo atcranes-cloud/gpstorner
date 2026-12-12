@@ -81,6 +81,33 @@ jobs:
       - name: Build for iOS Simulator (unsigned – install on a phone from Xcode with your own team)
         run: xcodebuild -project apps/ios/GPSTorner.xcodeproj -scheme GPSTorner -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 
+  # Real-macOS check of the one-click "iPhone without Xcode" helper install (no iPhone attached on CI).
+  ios-helper:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release -p gpstorner-bridge-core
+        working-directory: apps/desktop
+      - name: Install helper through the bridge API and verify it
+        env:
+          GPSTORNER_IOS_BACKEND: helper
+          GPSTORNER_HELPER_DIR: ${{ runner.temp }}/ios-helper
+        run: |
+          apps/desktop/target/release/gpstorner-bridge --port 7450 --token CITEST123 &
+          sleep 2
+          H="X-GPSTorner-Token: CITEST123"
+          curl -fsS -X POST -H "$H" http://127.0.0.1:7450/api/ios-helper/install
+          for i in $(seq 1 120); do
+            S=$(curl -fsS -H "$H" http://127.0.0.1:7450/api/ios-helper); echo "$S"
+            echo "$S" | grep -q '"installing":false' && break; sleep 5
+          done
+          echo "$S" | grep -q '"installed":true'
+          curl -fsS -H "$H" http://127.0.0.1:7450/api/info | tee info.json
+          grep -q '"ios-helper":{"available":true' info.json
+          curl -fsS -H "$H" "http://127.0.0.1:7450/api/devices?refresh"
+          echo '{"id":1,"op":"version"}' | "$GPSTORNER_HELPER_DIR/python/bin/python3" "$GPSTORNER_HELPER_DIR/gpstorner_ios_helper.py"
+
   # On a version tag (git tag v0.2.0 && git push --tags) publish the installers as a GitHub Release,
   # so they can be downloaded with one click from the repository's "Releases" page.
   release:

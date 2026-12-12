@@ -18,5 +18,7 @@ export interface BridgeDevice {
   detail?: string;
   simulated?: { lat: number; lng: number; at: number } | null;
   lastSync?: number | null;
+  /** which bridge backend controls it: ios (Xcode) | ios-helper (no Xcode) | android */
+  driver?: string;
 }
 export interface BridgeInfo { name: 'gpstorner-bridge'; version: string; platform: string; tools: Record<string, { available: boolean; version?: string; detail?: string }> }

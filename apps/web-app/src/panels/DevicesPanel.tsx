@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Smartphone, RefreshCw, Plug, Unplug, Usb, Wifi, Monitor, ExternalLink, CheckCircle2, XCircle, Send, Ban, AlertTriangle, Stethoscope, Copy } from 'lucide-react';
-import type { BridgeDiagnostics } from '../bridge/client';
+import type { BridgeDiagnostics, IosHelperStatus } from '../bridge/client';
 import type { BridgeDevice, DeviceState } from '@gpstorner/shared-types';
 import { useApp } from '../store/app';
 import { useBridge } from '../bridge/store';
@@ -27,7 +27,32 @@ export function DevicesPanel() {
   const [diagError, setDiagError] = useState<string | null>(null);
   const tools = b.info?.tools ?? {};
   const onMac = !!b.info && /^(macos|darwin)/i.test(b.info.platform);
-  const missingXcode = onMac && (tools.xcode?.available === false || tools.devicectl?.available === false || tools.xcrun?.available === false);
+  const helperTool = tools['ios-helper'];
+  const helperReady = helperTool?.available === true;
+  const missingXcode = onMac && !helperReady && (tools.xcode?.available === false || tools.devicectl?.available === false || tools.xcrun?.available === false);
+  const offerHelper = !!helperTool && !helperReady && (missingXcode || !onMac);
+  const [helper, setHelper] = useState<IosHelperStatus | null>(null);
+  const [revealMsg, setRevealMsg] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!helper?.installing || !b.client) return;
+    const iv = setInterval(() => {
+      void b.client?.iosHelper().then((st) => {
+        setHelper(st);
+        if (!st.installing) { clearInterval(iv); if (st.installed) void b.connect(); }
+      }).catch(() => undefined);
+    }, 2000);
+    return () => clearInterval(iv);
+  }, [helper?.installing, b]);
+  const installHelper = async () => {
+    if (!b.client) return;
+    try { const r = await b.client.installIosHelper(); setHelper(r.status); }
+    catch (e) { setHelper({ installed: false, installing: false, step: null, error: e instanceof Error ? e.message : String(e), version: null, dir: '' }); }
+  };
+  const reveal = async (id: string) => {
+    if (!b.client) return;
+    try { await b.client.revealDeveloperMode(id); setRevealMsg((m) => ({ ...m, [id]: t('dev.revealDone') })); }
+    catch (e) { setRevealMsg((m) => ({ ...m, [id]: e instanceof Error ? e.message : String(e) })); }
+  };
 
   const openTarget = (target: 'xcode' | 'platform-tools') => {
     const fallback = target === 'xcode' ? 'https://apps.apple.com/app/xcode/id497799835' : 'https://developer.android.com/tools/releases/platform-tools';
@@ -86,11 +111,24 @@ export function DevicesPanel() {
           )}
         </div>
 
+        {b.status === 'connected' && offerHelper && (
+          <div className="card space-y-2 border-accent/40 p-3.5" data-testid="ios-helper">
+            <div className="flex items-center gap-2 text-[13px] font-semibold"><Smartphone size={15} className="text-accent" />{t('dev.helperTitle')}</div>
+            <p className="text-[12px] leading-relaxed text-muted">{t('dev.helperText')}</p>
+            <button className="btn btn-primary btn-sm w-full" onClick={() => void installHelper()} disabled={!!helper?.installing}>
+              {helper?.installing ? <><RefreshCw size={13} className="animate-spin" />{helper.step ?? t('dev.helperInstalling')}</> : <>{t('dev.helperInstall')}</>}
+            </button>
+            {helper?.error && <div className="text-[11.5px] text-danger">{helper.error}</div>}
+            <p className="text-[11px] text-muted">{t('dev.helperLicense')}</p>
+          </div>
+        )}
+        {b.status === 'connected' && helperReady && helper?.installed && <div className="rounded-lg bg-success/10 px-3 py-2 text-[12px] text-success" data-testid="ios-helper-done">{t('dev.helperDone')}</div>}
+
         {b.status === 'connected' && missingXcode && (
           <div className="card space-y-2 border-warning/40 p-3.5" data-testid="xcode-missing">
             <div className="flex items-center gap-2 text-[13px] font-semibold text-warning"><AlertTriangle size={15} />{t('dev.xcodeTitle')}</div>
-            <p className="text-[12px] leading-relaxed text-muted">{t('dev.xcodeText')}</p>
-            <button className="btn btn-primary btn-sm w-full" onClick={() => openTarget('xcode')}><ExternalLink size={13} />{t('dev.xcodeBtn')}</button>
+            <p className="text-[12px] leading-relaxed text-muted">{offerHelper ? t('dev.orXcode') : t('dev.xcodeText')}</p>
+            <button className={`btn btn-sm w-full ${offerHelper ? '' : 'btn-primary'}`} onClick={() => openTarget('xcode')}><ExternalLink size={13} />{t('dev.xcodeBtn')}</button>
           </div>
         )}
 
@@ -117,6 +155,11 @@ export function DevicesPanel() {
                     <dt className="text-muted">{t('dev.lastSync')}</dt><dd>{b.lastSync ? new Date(b.lastSync).toLocaleTimeString(lang) : '–'}</dd>
                   </dl>
                   {d.detail && <div className="mt-2 rounded-lg bg-bg px-2.5 py-1.5 text-[11.5px] text-muted">{d.detail}</div>}
+                  {d.driver === 'ios-helper' && d.state === 'permission-required' && /developer mode/i.test(d.detail ?? '') && (
+                    <button className="btn btn-sm mt-2 w-full" onClick={() => void reveal(d.id)}>{t('dev.revealDevMode')}</button>
+                  )}
+                  {revealMsg[d.id] && <div className="mt-2 text-[11.5px] text-muted">{revealMsg[d.id]}</div>}
+                  {d.driver === 'ios-helper' && d.state === 'connected' && !on && <div className="mt-2 text-[11px] text-muted">{t('dev.firstSetSlow')}</div>}
                   {sim.sinks.find((s) => s.id === `bridge:${d.id}`)?.error && <div className="mt-2 text-[11.5px] text-danger">{sim.sinks.find((s) => s.id === `bridge:${d.id}`)!.error}</div>}
                   <button className={`btn btn-sm mt-3 w-full ${on ? 'btn-danger' : 'btn-primary'}`} disabled={!d.capabilities.setLocation || (d.state !== 'connected' && !on)} onClick={() => void b.toggleDevice(d.id)}>
                     {on ? <><Ban size={13} />{t('dev.stopSim')}</> : <><Send size={13} />{t('dev.useForSim')}</>}

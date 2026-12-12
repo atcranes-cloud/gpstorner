@@ -2,6 +2,7 @@
 pub mod device;
 pub mod drivers;
 pub mod exec;
+pub mod helper_install;
 pub mod server;
 pub mod token;
 

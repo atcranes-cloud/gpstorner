@@ -83,3 +83,23 @@ fn static_serving_blocks_traversal_and_rebinding() {
     assert!(noauth.starts_with("HTTP/1.1 401"));
     b.stop();
 }
+
+#[test]
+fn python_asset_selection() {
+    let json = r#"{"assets":[
+      {"name":"cpython-3.12.9+20250101-aarch64-apple-darwin-debug-full.tar.zst","browser_download_url":"https://x/debug"},
+      {"name":"cpython-3.13.1+20250101-aarch64-apple-darwin-freethreaded-install_only.tar.gz","browser_download_url":"https://x/ft"},
+      {"name":"cpython-3.12.9+20250101-aarch64-apple-darwin-install_only.tar.gz","browser_download_url":"https://x/ok"},
+      {"name":"cpython-3.12.9+20250101-x86_64-apple-darwin-install_only.tar.gz","browser_download_url":"https://x/intel"}]}"#;
+    assert_eq!(gpstorner_bridge::helper_install::pick_python_asset(json, "aarch64-apple-darwin").as_deref(), Some("https://x/ok"));
+    assert_eq!(gpstorner_bridge::helper_install::pick_python_asset(json, "x86_64-apple-darwin").as_deref(), Some("https://x/intel"));
+    assert!(gpstorner_bridge::helper_install::pick_python_asset("{}", "x86_64-apple-darwin").is_none());
+}
+
+#[test]
+fn helper_device_mapping() {
+    let v = serde_json::json!({"udid":"00008140-001A2B3C4D5E6F70","name":"Max iPhone","model":"iPhone 16 Plus","version":"27.1","connection":"usb","state":"permission-required","detail":"Turn on Developer Mode"});
+    let d = gpstorner_bridge::drivers::ios_helper::to_device(&v).unwrap();
+    assert_eq!((d.driver.as_str(), d.kind.as_str(), d.state.as_str()), ("ios-helper", "ios-device", "permission-required"));
+    assert!(gpstorner_bridge::drivers::ios_helper::to_device(&serde_json::json!({"name":"x"})).is_none());
+}

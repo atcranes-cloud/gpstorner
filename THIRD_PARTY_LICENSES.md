@@ -47,3 +47,12 @@ Android framework only (Apache-2.0). No third-party libraries.
 
 ## iPhone app (apps/ios)
 Apple SwiftUI, MapKit, CoreLocation (system frameworks). No third-party libraries.
+
+## Optional iPhone helper (downloaded only when the user clicks "Install iPhone helper")
+| Component | Licence | Source |
+|---|---|---|
+| pymobiledevice3 | GPL-3.0-or-later | PyPI |
+| Python (python-build-standalone) | PSF License | github.com/astral-sh/python-build-standalone |
+These are not bundled with GPSTorner. They are downloaded on request into GPSTorner's own folder and run as a
+separate process that GPSTorner talks to over a pipe, so GPSTorner itself remains MIT-licensed. The helper script
+`apps/desktop/bridge-core/helper/gpstorner_ios_helper.py` is part of GPSTorner (MIT).

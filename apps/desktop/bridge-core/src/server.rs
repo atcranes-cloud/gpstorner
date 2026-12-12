@@ -3,7 +3,7 @@
 //! lockout after 10 failures/minute, CORS only for allow-listed origins, device ids must match a
 //! currently detected device, coordinates validated, commands run without a shell.
 use crate::device::{Device, Driver, SimState};
-use crate::drivers::{android::Android, ios::Ios};
+use crate::drivers::{android::Android, ios::Ios, ios_helper::IosHelper};
 use crate::token::{ct_eq, make_token};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -30,7 +30,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { port: 7420, token: make_token(8), allow_origins: vec![], static_dir: None, drivers: vec![Box::new(Ios), Box::new(Android)], threads: 4 }
+        Config { port: 7420, token: make_token(8), allow_origins: vec![], static_dir: None, drivers: vec![Box::new(Ios), Box::new(IosHelper::default()), Box::new(Android)], threads: 4 }
     }
 }
 
@@ -78,6 +78,7 @@ impl Bridge {
     /// Never leave a device stuck on a simulated location when the bridge stops.
     pub fn stop(self) -> Vec<(String, Result<(), String>)> {
         let report = stop_all(&self.shared);
+        for d in &self.shared.drivers { d.shutdown(); }
         self.server.unblock();
         for _ in 0..self.workers.len() { self.server.unblock(); }
         for w in self.workers { let _ = w.join(); }
@@ -195,6 +196,14 @@ fn handle(sh: &Shared, mut req: Request) {
             else { crate::exec::run("xdg-open", &[url], Duration::from_secs(10)) };
         return respond_json(req, 200, json!({ "ok": r.code == 0, "url": url }), &cors);
     }
+    if path == "/api/ios-helper" && method == Method::Get {
+        return respond_json(req, 200, json!(crate::helper_install::status()), &cors);
+    }
+    if path == "/api/ios-helper/install" && method == Method::Post {
+        let started = crate::helper_install::start_install();
+        sh.cache.lock().unwrap().0 = None;
+        return respond_json(req, 200, json!({ "started": started, "status": crate::helper_install::status() }), &cors);
+    }
     if path == "/api/diagnostics" && method == Method::Get {
         return respond_json(req, 200, diagnostics(sh), &cors);
     }
@@ -206,6 +215,16 @@ fn handle(sh: &Shared, mut req: Request) {
         let results: Vec<Value> = stop_all(sh).into_iter().map(|(id, r)| match r { Ok(()) => json!({ "id": id, "ok": true }), Err(e) => json!({ "id": id, "ok": false, "error": e }) }).collect();
         let ok = results.iter().all(|r| r["ok"] == true);
         return respond_json(req, 200, json!({ "ok": ok, "results": results }), &cors);
+    }
+    if let Some(raw) = path.strip_prefix("/api/devices/").and_then(|p| p.strip_suffix("/reveal-developer-mode")) {
+        if method != Method::Post || raw.is_empty() || raw.len() > 200 || raw.contains('/') { return respond_json(req, 404, json!({ "error": "Not found" }), &cors); }
+        let id = percent_encoding::percent_decode_str(raw).decode_utf8_lossy().into_owned();
+        let Some(dev) = list_devices(sh, true).into_iter().find(|d| d.id == id) else { return respond_json(req, 404, json!({ "error": "Device not found or disconnected" }), &cors) };
+        let Some(drv) = driver_of(sh, &dev) else { return respond_json(req, 500, json!({ "error": "No driver" }), &cors) };
+        return match drv.reveal_developer_mode(&dev) {
+            Ok(()) => respond_json(req, 200, json!({ "ok": true }), &cors),
+            Err(e) => respond_json(req, 500, json!({ "error": e }), &cors),
+        };
     }
     if let Some(raw) = path.strip_prefix("/api/devices/").and_then(|p| p.strip_suffix("/location")) {
         if raw.is_empty() || raw.len() > 200 || raw.contains('/') { return respond_json(req, 404, json!({ "error": "Not found" }), &cors); }
@@ -297,6 +316,9 @@ fn diagnostics(sh: &Shared) -> Value {
     if cfg!(target_os = "macos") {
             checks.push(json!({ "label": "DEVELOPER_DIR (set by GPSTorner)", "command": "", "exit": 0, "missing": false, "stdout": std::env::var("DEVELOPER_DIR").unwrap_or_else(|_| "(not set)".into()), "stderr": "" }));
     }
+    let hs = crate::helper_install::status();
+    checks.push(json!({ "label": "iPhone helper (no Xcode)", "command": "", "exit": if hs.installed { 0 } else { 1 }, "missing": false,
+        "stdout": format!("installed: {} · version: {} · folder: {}", hs.installed, hs.version.unwrap_or_default(), hs.dir), "stderr": hs.error.unwrap_or_default() }));
     let devices = list_devices(sh, true);
     json!({
         "version": VERSION,

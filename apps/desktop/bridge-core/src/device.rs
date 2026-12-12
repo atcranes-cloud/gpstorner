@@ -43,6 +43,10 @@ pub trait Driver: Send + Sync {
     fn list(&self) -> Vec<Device>;
     fn set_location(&self, dev: &Device, lat: f64, lng: f64) -> Result<(), String>;
     fn clear_location(&self, dev: &Device) -> Result<(), String>;
+    /// Make the hidden "Developer Mode" switch appear in the iPhone's Settings (helper only).
+    fn reveal_developer_mode(&self, _dev: &Device) -> Result<(), String> { Err("Not supported for this device".into()) }
+    /// Called when the bridge stops (after clearing devices).
+    fn shutdown(&self) {}
 }
 
 pub fn tool(available: bool, version: Option<String>, detail: Option<&str>) -> Value {
