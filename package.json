@@ -1,0 +1,25 @@
+{
+  "name": "gpstorner",
+  "private": true,
+  "version": "0.1.0",
+  "description": "GPSTorner – free, open-source GPS simulation platform for developers and testers.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @gpstorner/web-app dev",
+    "dev:website": "pnpm --filter @gpstorner/website dev",
+    "build": "node scripts/build-docs.mjs && pnpm --filter @gpstorner/web-app build && pnpm --filter @gpstorner/website build && node scripts/assemble-netlify.mjs",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "bridge": "node apps/bridge/src/cli.mjs",
+    "e2e": "node tests/e2e/run.mjs"
+  },
+  "devDependencies": {
+    "marked": "^18.4.1",
+    "playwright-core": "1.66.0"
+  }
+}

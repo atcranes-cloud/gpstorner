@@ -1,0 +1,10 @@
+{
+  "name": "@gpstorner/bridge",
+  "version": "0.2.0",
+  "description": "GPSTorner Bridge – local helper that forwards simulated locations to your own iOS/Android test devices via Xcode (devicectl/simctl) and Android SDK (adb).",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "gpstorner-bridge": "src/cli.mjs" },
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node src/cli.mjs", "test": "node --test test/*.test.mjs", "typecheck": "echo ok" }
+}

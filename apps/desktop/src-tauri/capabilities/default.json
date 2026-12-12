@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The window loads the web app from the local bridge (http://127.0.0.1). It gets NO Tauri IPC permissions: all device control goes through the authenticated bridge API.",
+  "windows": [],
+  "permissions": []
+}

@@ -1,0 +1,41 @@
+{
+  "name": "@gpstorner/web-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build && BASE=/ vite build --outDir dist-local",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.0",
+    "@gpstorner/map-engine": "workspace:*",
+    "@gpstorner/routing": "workspace:*",
+    "@gpstorner/shared-types": "workspace:*",
+    "@gpstorner/simulation-engine": "workspace:*",
+    "@gpstorner/storage": "workspace:*",
+    "@gpstorner/ui": "workspace:*",
+    "lucide-react": "^1.91.0",
+    "maplibre-gl": "^6.22.0",
+    "motion": "^15.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/geojson": "^7946.0.16",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "happy-dom": "^21.0.4",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

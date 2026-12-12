@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@custom-variant light (&:where([data-theme=light], [data-theme=light] *));
+
+@theme {
+  --font-sans: "Inter Variable", Inter, Geist, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --color-bg: var(--gt-bg);
+  --color-secondary: var(--gt-secondary);
+  --color-surface: var(--gt-surface);
+  --color-border: var(--gt-border);
+  --color-fg: var(--gt-text);
+  --color-muted: var(--gt-text-2);
+  --color-accent: #4285FF;
+  --color-success: #30D158;
+  --color-danger: #FF453A;
+  --color-warning: #FF9F0A;
+}
+
+:root, [data-theme=dark] {
+  --gt-bg: #0D0F12; --gt-secondary: #14171B; --gt-surface: #1A1D22; --gt-border: #292D34; --gt-text: #F7F8FA; --gt-text-2: #A1A7B3;
+  --gt-shadow: 0 8px 30px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.03) inset;
+  color-scheme: dark;
+}
+[data-theme=light] {
+  --gt-bg: #F5F6F8; --gt-secondary: #FFFFFF; --gt-surface: #FFFFFF; --gt-border: #E3E6EB; --gt-text: #0D0F12; --gt-text-2: #5B6270;
+  --gt-shadow: 0 8px 30px rgba(15,20,30,.12);
+  color-scheme: light;
+}
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--gt-bg); color: var(--gt-text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; overscroll-behavior: none; }
+* { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid #4285FF; outline-offset: 2px; border-radius: 6px; }
+::selection { background: rgba(66,133,255,.35); }
+
+.panel { background: color-mix(in srgb, var(--gt-secondary) 92%, transparent); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--gt-border); box-shadow: var(--gt-shadow); }
+.tabular { font-variant-numeric: tabular-nums; }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--gt-border) transparent; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; height: 2.25rem; padding: 0 .9rem; border-radius: .7rem; font-size: .875rem; font-weight: 550; transition: background .15s, border-color .15s, opacity .15s, transform .1s; border: 1px solid var(--gt-border); background: var(--gt-surface); color: var(--gt-text); cursor: pointer; white-space: nowrap; user-select: none; }
+.btn:hover { border-color: color-mix(in srgb, var(--gt-text-2) 45%, var(--gt-border)); }
+.btn:active { transform: scale(.98); }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.btn-primary { background: #4285FF; border-color: #4285FF; color: #fff; }
+.btn-primary:hover { background: #5a95ff; border-color: #5a95ff; }
+.btn-danger { background: rgba(255,69,58,.12); border-color: rgba(255,69,58,.45); color: #FF6B61; }
+.btn-danger:hover { background: rgba(255,69,58,.2); border-color: #FF453A; }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--gt-text-2); }
+.btn-ghost:hover { background: color-mix(in srgb, var(--gt-text) 6%, transparent); color: var(--gt-text); border-color: transparent; }
+.btn-icon { width: 2.25rem; padding: 0; }
+.btn-sm { height: 1.875rem; padding: 0 .65rem; font-size: .8125rem; border-radius: .6rem; }
+.btn-lg { height: 2.75rem; padding: 0 1.2rem; font-size: .9375rem; border-radius: .8rem; }
+
+.input { width: 100%; height: 2.25rem; padding: 0 .75rem; border-radius: .65rem; background: var(--gt-bg); border: 1px solid var(--gt-border); color: var(--gt-text); font-size: .875rem; transition: border-color .15s, box-shadow .15s; }
+.input:focus { outline: none; border-color: #4285FF; box-shadow: 0 0 0 3px rgba(66,133,255,.2); }
+.input::placeholder { color: var(--gt-text-2); opacity: .7; }
+select.input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--gt-text-2) 50%), linear-gradient(135deg, var(--gt-text-2) 50%, transparent 50%); background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 2rem; }
+.label { display: block; font-size: .75rem; font-weight: 550; color: var(--gt-text-2); margin-bottom: .35rem; letter-spacing: .01em; }
+.card { background: var(--gt-surface); border: 1px solid var(--gt-border); border-radius: .9rem; }
+.divider { height: 1px; background: var(--gt-border); }
+.kbd { font-family: var(--font-mono); font-size: .7rem; padding: .1rem .35rem; border: 1px solid var(--gt-border); border-bottom-width: 2px; border-radius: .35rem; color: var(--gt-text-2); }
+
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 4px; background: var(--gt-border); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 4px rgba(0,0,0,.5); cursor: pointer; }
+input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 4px rgba(0,0,0,.5); cursor: pointer; }
+
+/* MapLibre theming */
+.maplibregl-ctrl-group { background: var(--gt-secondary) !important; border: 1px solid var(--gt-border); box-shadow: var(--gt-shadow) !important; border-radius: 10px !important; overflow: hidden; }
+.maplibregl-ctrl-group button + button { border-top: 1px solid var(--gt-border) !important; }
+[data-theme=dark] .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1) brightness(1.4); }
+.maplibregl-ctrl-scale { background: color-mix(in srgb, var(--gt-secondary) 85%, transparent) !important; color: var(--gt-text) !important; border-color: var(--gt-text-2) !important; border-radius: 0 0 4px 4px; font-size: 10px; }
+.maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--gt-secondary) 80%, transparent) !important; color: var(--gt-text-2); font-size: 10px; }
+.maplibregl-ctrl-attrib a { color: var(--gt-text-2) !important; }
+[data-theme=dark] .maplibregl-ctrl-attrib-button { filter: invert(1); }
+
+.sim-marker { width: 26px; height: 26px; position: relative; }
+.sim-marker .dot { position: absolute; inset: 5px; border-radius: 50%; background: #4285FF; border: 3px solid #fff; box-shadow: 0 2px 10px rgba(0,0,0,.45); }
+.sim-marker .pulse { position: absolute; inset: -14px; border-radius: 50%; background: rgba(66,133,255,.22); animation: gtpulse 2.2s ease-out infinite; }
+.sim-marker .cone { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-origin: 0 0; }
+.sim-marker .cone::before { content: ""; position: absolute; left: -16px; top: -46px; width: 32px; height: 40px; background: radial-gradient(ellipse at 50% 100%, rgba(66,133,255,.55), transparent 70%); clip-path: polygon(50% 100%, 0 0, 100% 0); }
+@keyframes gtpulse { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(1.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sim-marker .pulse { animation: none; } * { transition-duration: 0s !important; } }
+.preview-marker { width: 30px; height: 40px; cursor: grab; filter: drop-shadow(0 4px 8px rgba(0,0,0,.4)); }
+.wp-marker { width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #0D0F12; font: 700 11px/22px var(--font-sans); text-align: center; border: 2px solid #4285FF; cursor: grab; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+.place-marker { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); cursor: pointer; }
+.plane-marker { width: 34px; height: 34px; color: #fff; filter: drop-shadow(0 3px 6px rgba(0,0,0,.6)); }
+
+/* keep map controls clear of floating panels */
+main .maplibregl-ctrl-bottom-right { bottom: 84px; transition: right .25s; }
+main[data-panel=open] .maplibregl-ctrl-bottom-right { right: 360px; }
+main .maplibregl-ctrl-bottom-left { bottom: 84px; }
+main[data-panel=open] .gt-follow { right: 370px; }
+.gt-follow { transition: right .25s; }
+
+.gt-mobile .maplibregl-ctrl-bottom-right { top: calc(env(safe-area-inset-top) + 64px); bottom: auto; }
+.gt-mobile .maplibregl-ctrl-bottom-left { display: none; }
+.gt-mobile .gt-follow { top: calc(env(safe-area-inset-top) + 64px); bottom: auto; right: 54px; }

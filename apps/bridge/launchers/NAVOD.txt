@@ -1,0 +1,44 @@
+﻿GPSTorner – jak spustit (zdarma, bez účtu)
+===========================================
+
+1) Nainstalujte Node.js (jednou, zdarma): https://nodejs.org  → tlačítko „LTS“ → nainstalovat.
+
+2) Rozbalte tento ZIP (např. do složky Dokumenty).
+
+3) Spusťte:
+   • Mac:     dvojklik na „Spustit GPSTorner (Mac).command“
+              Při prvním spuštění macOS napíše, že aplikace je od neověřeného vývojáře:
+              klikněte na soubor PRAVÝM tlačítkem → Otevřít → Otevřít.
+              (Pokud to nepomůže: Nastavení systému → Soukromí a zabezpečení → „Přesto otevřít“.)
+   • Windows: dvojklik na „Spustit GPSTorner (Windows).bat“
+              Pokud Windows ukáže „Systém Windows ochránil váš počítač“: Další informace → Přesto spustit.
+   • Linux:   ./spustit-linux.sh
+
+   Otevře se okno s textem a prohlížeč s GPSTornerem (adresa http://127.0.0.1:7420).
+   Aplikace je automaticky spárovaná. Okno s textem nechte otevřené – zavřením GPSTorner ukončíte
+   a všem zařízením se vrátí skutečná poloha.
+
+4) Co funguje hned:
+   • Teleport, trasy, joystick, Walk Around, lety, plány, uložená místa, import/export –
+     simulace uvnitř GPSTorneru (na mapě). To NEMĚNÍ polohu telefonu.
+
+5) Změna polohy VAŠEHO iPhonu (jen z Macu):
+   • Nainstalujte Xcode z Mac App Store (zdarma) a jednou ho spusťte (potvrďte doplňkové komponenty).
+   • Připojte iPhone kabelem, odemkněte, klepněte „Důvěřovat tomuto počítači“.
+   • iPhone: Nastavení → Soukromí a zabezpečení → Režim pro vývojáře → Zapnout → restart → potvrdit.
+     (Položka se objeví až po připojení k Macu s Xcode.)
+   • V GPSTorneru: Zařízení → u iPhonu klepněte na „Posílat simulaci“.
+   • Teď každá změna polohy v GPSTorneru jde i do iPhonu. Tlačítko „Obnovit polohu“ dole vrátí skutečnou.
+   Heslo k Apple ID ani ověřovací kódy GPSTorner nikdy nepotřebuje.
+
+6) Android:
+   • Emulátor: funguje hned (potřebujete Android SDK / adb).
+   • Telefon: potřebuje aplikaci GPSTorner pro Android (zatím jen ve zdrojovém kódu) + ladění přes USB.
+
+Omezení: aplikace v telefonu mohou simulovanou polohu rozpoznat a některé ji odmítnou.
+Ve Windows nelze ovládat iPhone (nástroje Apple existují jen pro macOS).
+
+Potíže:
+  • „Port 7420 is already in use“ → GPSTorner už běží; zavřete druhé okno.
+  • iPhone se ukazuje jako „Vyžaduje oprávnění“ → zapněte Režim pro vývojáře / potvrďte důvěru.
+  • Zařízení vůbec nevidíte → v Terminálu spusťte:  node app/src/cli.mjs doctor

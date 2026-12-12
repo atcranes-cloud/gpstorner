@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tagline">Poskytovatel simulované polohy pro GPSTorner Bridge</string>
+    <string name="state_permission">Vyžadováno oprávnění</string>
+    <string name="detail_permission">Otevřete Možnosti pro vývojáře → Vybrat aplikaci pro simulaci polohy → GPSTorner. Do té doby GPSTorner polohu telefonu změnit nemůže.</string>
+    <string name="state_ready">Připojeno – připraveno</string>
+    <string name="detail_ready">Čekám na příkazy z GPSTorner Bridge v počítači (ladění přes USB).</string>
+    <string name="state_active">Simulace aktivní</string>
+    <string name="detail_active">Aplikace čtoucí polohu z Androidu nyní dostávají simulovanou polohu. Aplikace ji mohou rozpoznat jako simulovanou.</string>
+    <string name="last_error">Poslední chyba: %1$s</string>
+    <string name="no_location">Žádná simulovaná poloha – telefon používá skutečnou polohu.</string>
+    <string name="updated">Aktualizováno %1$s</string>
+    <string name="action_clear">Obnovit skutečnou polohu</string>
+    <string name="open_dev_options">Otevřít Možnosti pro vývojáře</string>
+    <string name="channel_name">Simulace polohy</string>
+    <string name="notif_title">Simulace GPSTorner je aktivní</string>
+    <string name="notif_text">Tento telefon hlásí simulovanou polohu.</string>
+    <string name="how_to">1. Nastavení → O telefonu → 7× klepněte na Číslo sestavení (zapne Možnosti pro vývojáře).\n2. Možnosti pro vývojáře → Ladění přes USB: zapnout.\n3. Možnosti pro vývojáře → Vybrat aplikaci pro simulaci polohy → GPSTorner.\n4. Připojte telefon k počítači, spusťte GPSTorner (desktopovou aplikaci nebo Bridge) a povolte ladění přes USB.\n5. V GPSTorneru → Zařízení zapněte u telefonu „Odesílat simulaci“.\n\nGPSTorner nemá oprávnění k internetu a nic neukládá mimo tento telefon.</string>
+</resources>

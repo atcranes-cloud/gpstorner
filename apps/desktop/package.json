@@ -1,0 +1,17 @@
+{
+  "name": "@gpstorner/desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "GPSTorner desktop app (Tauri 2) – web app + native Rust bridge in one window",
+  "scripts": {
+    "prepare-web": "pnpm --filter @gpstorner/web-app build",
+    "icons": "tauri icon ../../assets/icons/icon-1024.png",
+    "dev": "pnpm prepare-web && tauri dev",
+    "build": "pnpm prepare-web && tauri build",
+    "build:bridge": "cargo build --release -p gpstorner-bridge-core",
+    "test:rust": "cargo test -p gpstorner-bridge-core"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

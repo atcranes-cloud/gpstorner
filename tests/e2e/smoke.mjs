@@ -1,0 +1,11 @@
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+const logs = [];
+p.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
+p.on('pageerror', (e) => logs.push(`PAGEERROR: ${e.message}`));
+await p.goto('http://localhost:4173/app/', { waitUntil: 'load' }).catch(e=>logs.push('goto '+e.message));
+await p.waitForTimeout(1500);
+await p.screenshot({ path: '/tmp/s1.png' });
+console.log(logs.join('\n'));
+await b.close();

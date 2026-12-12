@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GPSTorner – Documentation</title>
+  <meta name="description" content="GPSTorner installation guide (English & Czech), compatibility, limitations, troubleshooting, privacy and licences." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#0D0F12" />
+</head>
+<body>
+  <header class="nav scrolled"><div class="wrap nav-inner">
+    <a href="/" class="brand"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 5C20.1 5 10.5 14.4 10.5 26.1 10.5 41.6 32 59 32 59S53.5 41.6 53.5 26.1C53.5 14.4 43.9 5 32 5Z" fill="#4285FF"/><path d="M20.5 18.5H28.6L32 12.5L35.4 18.5H43.5V25H35.6V39.5L32 45.5L28.4 39.5V25H20.5Z" fill="#F7F8FA"/></svg><span>GPS<span class="muted">Torner</span> <span class="muted">Docs</span></span></a>
+    <div class="nav-actions"><button class="lang" id="doc-lang">CZ</button><a class="btn btn-primary btn-sm" href="/app/">Open GPSTorner</a></div>
+  </div></header>
+  <main class="wrap doc" id="main">
+    <nav aria-label="Documentation">
+      <a href="#install-en" data-lang="en">Installation</a>
+      <a href="#install-cs" data-lang="cs">Instalace</a>
+      <a href="#compatibility" data-lang="*">Compatibility</a>
+      <a href="#limitations" data-lang="*">Limitations</a>
+      <a href="#troubleshooting" data-lang="*">Troubleshooting</a>
+      <a href="#privacy-sec" data-lang="*">Privacy</a>
+      <a href="#licenses" data-lang="*">Licences</a>
+    </nav>
+    <div>
+      <article id="install-en" data-lang="en"><h1>GPSTorner – Installation guide (English)</h1>
+<p>GPSTorner has three layers. Pick what you need:</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>What it does</th>
+<th>Install</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Web app</strong></td>
+<td>Teleport, routes, joystick, walk-around, flights, schedules – simulated <strong>inside GPSTorner</strong></td>
+<td>Nothing – open <code>/app/</code></td>
+</tr>
+<tr>
+<td><strong>Bridge</strong></td>
+<td>Sends the simulation to <strong>your own</strong> iPhone, iOS Simulator, Android emulator or Android phone</td>
+<td>Node.js 20+ and the platform tools below</td>
+</tr>
+<tr>
+<td><strong>Native apps</strong></td>
+<td>Desktop shell (Tauri), iOS app, Android app</td>
+<td>Build from source (see <em>Native apps</em>)</td>
+</tr>
+</tbody></table>
+<h2>1. Web app</h2>
+<p>Open the deployed site and click <strong>Open GPSTorner</strong>, or run locally:</p>
+<pre><code class="language-bash">pnpm install
+pnpm dev            # http://localhost:5173/app/
+</code></pre>
+<p>Supported browsers: current Safari, Chrome, Edge and Firefox. Data is stored in the browser (IndexedDB).
+On iPhone: Safari → Share → <em>Add to Home Screen</em> for a full-screen app.</p>
+<h2>2. Bridge on a Mac (iPhone, iOS Simulator, Android) <a id="bridge"></a></h2>
+<ol>
+<li>Install <strong>Node.js 20 or newer</strong> (<a href="https://nodejs.org">https://nodejs.org</a> or <code>brew install node</code>).</li>
+<li>For iPhone / iOS Simulator: install <strong>Xcode</strong> (Mac App Store, free), open it once, accept the licence, then
+<code>sudo xcode-select -s /Applications/Xcode.app</code>.</li>
+<li>For Android: install <strong>Android SDK Platform-Tools</strong> (<code>brew install --cask android-platform-tools</code>).</li>
+<li>Download <code>GPSTorner-Bridge.zip</code> from the website, unzip it and run:</li>
+</ol>
+<pre><code class="language-bash">cd GPSTorner
+node app/src/cli.mjs doctor     # checks Xcode / adb and lists devices
+node app/src/cli.mjs            # starts the Bridge
+</code></pre>
+<p>Easier: double-click <strong>Spustit GPSTorner (Mac).command</strong> (Windows: <strong>Spustit GPSTorner (Windows).bat</strong>) – it opens the browser already paired. Step-by-step guide (Czech) in <code>NAVOD.txt</code> inside the ZIP.</p>
+<ol start="5">
+<li>The terminal prints the <strong>App URL</strong> (<code>http://127.0.0.1:7420</code>) and a <strong>pairing code</strong>.
+Open the App URL (recommended – works in Safari without mixed-content issues), go to <strong>Devices</strong>,
+enter the pairing code and click <strong>Connect</strong>.</li>
+<li>To use the hosted site (https) instead, start the Bridge with
+<code>node app/src/cli.mjs --allow-origin https://YOUR-SITE.netlify.app</code> – Chrome and Edge allow this; Safari
+blocks https→<a href="http://127.0.0.1">http://127.0.0.1</a> requests, so use the App URL in Safari.</li>
+</ol>
+<h3>Your iPhone (e.g. iPhone 16 Plus with iOS 27)</h3>
+<ol>
+<li>Connect the iPhone by USB, unlock it and tap <strong>Trust This Computer</strong>.</li>
+<li>Open Xcode once with the device connected (Window → Devices and Simulators) so it prepares developer services.</li>
+<li>On the iPhone: <strong>Settings → Privacy &amp; Security → Developer Mode → On</strong>, restart, confirm.</li>
+<li><code>node app/src/cli.mjs doctor</code> must list the device as <em>connected</em>.</li>
+<li>In GPSTorner → <strong>Devices</strong> → <em>Send simulation</em> on your iPhone. Teleports and movement are now sent with
+<code>xcrun devicectl device simulate location coordinate</code>.</li>
+<li><strong>Reset Location</strong> runs <code>xcrun devicectl device simulate location clear</code>. Stopping the Bridge (Ctrl+C) also clears.</li>
+</ol>
+<blockquote>
+<p>The simulated location persists on the device until it is cleared. If the Mac is unavailable, reconnect it and
+press Reset Location, or run <code>xcrun devicectl device simulate location clear -d &lt;device-id&gt;</code>.
+Restarting the iPhone is expected to end developer simulation, but we have not verified this on hardware.</p>
+</blockquote>
+<h3>iOS Simulator</h3>
+<p>Boot a simulator in Xcode. It appears in <strong>Devices</strong> as “… (Simulator)” and is driven with <code>xcrun simctl location</code>.
+For route replay inside Xcode itself, use <strong>Routes → Export GPX for Xcode</strong> and pick the file in the scheme’s
+<em>Run → Options → Default Location</em> or the debug bar’s location menu.</p>
+<h3>Android emulator</h3>
+<p>Start an emulator from Android Studio. The Bridge uses <code>adb emu geo fix &lt;lng&gt; &lt;lat&gt;</code>.</p>
+<h3>Android phone</h3>
+<p>Requires the GPSTorner Android app (source in <code>apps/android</code>, build instructions in its README):
+enable <em>Developer options</em>, <em>USB debugging</em>, then <strong>Developer options → Select mock location app → GPSTorner</strong>.</p>
+<h2>3. Bridge on Windows</h2>
+<p>Install Node.js 20+ and Android Platform-Tools; run <code>node app\src\cli.mjs</code>. Android emulators/phones work.
+<strong>iPhone control is not possible from Windows</strong> because Apple’s <code>devicectl</code> only exists on macOS.</p>
+<h2>4. Native apps <a id="native"></a></h2>
+<h3>Desktop app (macOS, Windows, Linux) – recommended</h3>
+<p>One window with the full GPSTorner app <strong>plus</strong> the built-in device bridge (Rust, no Node.js needed). It pairs itself,
+and on quit (or tray → <em>Emergency stop</em>) it clears every device it put on a simulated location.</p>
+<ul>
+<li><strong>Linux:</strong> <code>GPSTorner_0.2.0_amd64.deb</code> (download page) → <code>sudo apt install ./GPSTorner_0.2.0_amd64.deb</code>.</li>
+<li><strong>macOS / Windows:</strong> no pre-built installer is published yet. Build it yourself:<ol>
+<li>Install Node.js 22, pnpm (<code>corepack enable</code>), Rust (rustup.rs). macOS: Xcode command line tools.
+Windows: Microsoft C++ Build Tools + WebView2 (preinstalled on Windows 11).</li>
+<li>In the source folder: <code>pnpm install &amp;&amp; pnpm --filter @gpstorner/desktop build</code></li>
+<li>Result: <code>apps/desktop/target/release/bundle/dmg/GPSTorner_0.2.0_*.dmg</code> (macOS) or
+<code>…/bundle/nsis/GPSTorner_0.2.0_x64-setup.exe</code> (Windows).
+Or push the source to GitHub: <code>.github/workflows/build.yml</code> builds .dmg, .exe, .deb, the Android APK and the iOS app on GitHub&#39;s runners.</li>
+</ol>
+</li>
+<li>An unsigned macOS app is blocked by Gatekeeper on first launch: right-click → <em>Open</em>, or System Settings → Privacy &amp; Security → <em>Open Anyway</em>.</li>
+<li>Headless alternative without Node.js: <code>cargo build --release -p gpstorner-bridge-core</code> → <code>gpstorner-bridge</code> (same options as the Node bridge).</li>
+</ul>
+<h3>Android app</h3>
+<p>Required only for <strong>physical Android phones</strong> (emulators work without it). Source: <code>apps/android</code>.
+Build with Android Studio or <code>./gradlew assembleDebug</code>, install with <code>adb install -r app-debug.apk</code>, then
+Developer options → <em>Select mock location app</em> → GPSTorner. Details: <code>apps/android/README.md</code>.</p>
+<h3>iPhone app (location checker)</h3>
+<p>iOS does not allow any app to change the location – the desktop app on a Mac does that through <code>devicectl</code>.
+The iPhone app (<code>apps/ios</code>, SwiftUI) shows the location iOS reports to apps with a <em>Simulated / Real GPS</em> badge,
+so you can verify it worked. Open <code>GPSTorner.xcodeproj</code> in Xcode, choose your own team (signed in in Xcode – GPSTorner
+never asks for an Apple ID) and press Run.</p>
+<h2>5. Uninstall / delete data</h2>
+<ul>
+<li>Web app: <strong>Settings → Delete all local data</strong> (or clear site data in the browser).</li>
+<li>Bridge: stop it with Ctrl+C and delete the folder. It stores nothing on disk.</li>
+</ul>
+</article>
+      <article id="install-cs" data-lang="cs"><h1>GPSTorner – Instalační návod (čeština)</h1>
+<p>GPSTorner má tři vrstvy. Vyberte, co potřebujete:</p>
+<table>
+<thead>
+<tr>
+<th>Vrstva</th>
+<th>Co dělá</th>
+<th>Instalace</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Webová aplikace</strong></td>
+<td>Teleport, trasy, joystick, procházka, lety, plány – simulace <strong>uvnitř GPSTorner</strong></td>
+<td>Žádná – otevřete <code>/app/</code></td>
+</tr>
+<tr>
+<td><strong>Bridge</strong></td>
+<td>Posílá simulaci do <strong>vašeho vlastního</strong> iPhonu, iOS Simulátoru, Android emulátoru nebo telefonu</td>
+<td>Node.js 20+ a nástroje platformy níže</td>
+</tr>
+<tr>
+<td><strong>Nativní aplikace</strong></td>
+<td>Desktop (Tauri), iOS, Android</td>
+<td>Sestavení ze zdrojového kódu (viz <em>Nativní aplikace</em>)</td>
+</tr>
+</tbody></table>
+<h2>1. Webová aplikace</h2>
+<p>Otevřete nasazený web a klikněte na <strong>Otevřít GPSTorner</strong>, nebo spusťte lokálně:</p>
+<pre><code class="language-bash">pnpm install
+pnpm dev            # http://localhost:5173/app/
+</code></pre>
+<p>Podporované prohlížeče: aktuální Safari, Chrome, Edge a Firefox. Data se ukládají v prohlížeči (IndexedDB).
+Na iPhonu: Safari → Sdílet → <em>Přidat na plochu</em> pro aplikaci přes celou obrazovku.</p>
+<h2>2. Bridge na Macu (iPhone, iOS Simulátor, Android) <a id="bridge"></a></h2>
+<ol>
+<li>Nainstalujte <strong>Node.js 20 nebo novější</strong> (<a href="https://nodejs.org">https://nodejs.org</a> nebo <code>brew install node</code>).</li>
+<li>Pro iPhone / iOS Simulátor: nainstalujte <strong>Xcode</strong> (Mac App Store, zdarma), jednou jej otevřete, přijměte licenci a spusťte
+<code>sudo xcode-select -s /Applications/Xcode.app</code>.</li>
+<li>Pro Android: nainstalujte <strong>Android SDK Platform-Tools</strong> (<code>brew install --cask android-platform-tools</code>).</li>
+<li>Stáhněte z webu <code>GPSTorner-Bridge.zip</code>, rozbalte a spusťte:</li>
+</ol>
+<pre><code class="language-bash">cd GPSTorner
+node app/src/cli.mjs doctor     # zkontroluje Xcode / adb a vypíše zařízení
+node app/src/cli.mjs            # spustí Bridge
+</code></pre>
+<p>Jednodušeji: dvojklik na <strong>Spustit GPSTorner (Mac).command</strong> (Windows: <strong>Spustit GPSTorner (Windows).bat</strong>) – otevře prohlížeč už spárovaný. Podrobný návod je v souboru <code>NAVOD.txt</code> v ZIPu.</p>
+<ol start="5">
+<li>Terminál vypíše <strong>adresu aplikace</strong> (<code>http://127.0.0.1:7420</code>) a <strong>párovací kód</strong>.
+Otevřete adresu aplikace (doporučeno – v Safari funguje bez problémů se smíšeným obsahem), přejděte do <strong>Zařízení</strong>,
+zadejte párovací kód a klikněte na <strong>Připojit</strong>.</li>
+<li>Chcete-li používat hostovaný web (https), spusťte Bridge s
+<code>node app/src/cli.mjs --allow-origin https://VAS-WEB.netlify.app</code> – Chrome a Edge to povolí; Safari
+blokuje požadavky https→<a href="http://127.0.0.1">http://127.0.0.1</a>, proto v Safari použijte adresu aplikace z Bridge.</li>
+</ol>
+<h3>Váš iPhone (např. iPhone 16 Plus s iOS 27)</h3>
+<ol>
+<li>Připojte iPhone kabelem, odemkněte ho a klepněte na <strong>Důvěřovat tomuto počítači</strong>.</li>
+<li>S připojeným zařízením jednou otevřete Xcode (Window → Devices and Simulators), aby připravil vývojářské služby.</li>
+<li>V iPhonu: <strong>Nastavení → Soukromí a zabezpečení → Režim vývojáře → Zapnout</strong>, restartujte a potvrďte.</li>
+<li><code>node app/src/cli.mjs doctor</code> musí zařízení vypsat jako <em>connected</em>.</li>
+<li>V GPSTorner → <strong>Zařízení</strong> → <em>Posílat simulaci</em> u vašeho iPhonu. Teleporty a pohyb se odesílají příkazem
+<code>xcrun devicectl device simulate location coordinate</code>.</li>
+<li><strong>Reset Location</strong> spustí <code>xcrun devicectl device simulate location clear</code>. Ukončení Bridge (Ctrl+C) simulaci také zruší.</li>
+</ol>
+<blockquote>
+<p>Simulovaná poloha zůstává v zařízení, dokud ji nezrušíte. Pokud Mac není k dispozici, připojte ho znovu a stiskněte
+Reset Location, nebo spusťte <code>xcrun devicectl device simulate location clear -d &lt;id-zařízení&gt;</code>.
+Restart iPhonu by měl vývojářskou simulaci ukončit, na skutečném zařízení jsme to ale zatím neověřili.</p>
+</blockquote>
+<h3>iOS Simulátor</h3>
+<p>Spusťte simulátor v Xcode. V sekci <strong>Zařízení</strong> se zobrazí jako „… (Simulator)“ a ovládá se příkazem <code>xcrun simctl location</code>.
+Pro přehrávání trasy přímo v Xcode použijte <strong>Trasy → Export GPX pro Xcode</strong> a soubor vyberte ve schématu
+<em>Run → Options → Default Location</em> nebo v nabídce polohy v ladicí liště.</p>
+<h3>Android emulátor</h3>
+<p>Spusťte emulátor z Android Studia. Bridge používá <code>adb emu geo fix &lt;lng&gt; &lt;lat&gt;</code>.</p>
+<h3>Android telefon</h3>
+<p>Vyžaduje aplikaci GPSTorner pro Android (zdrojový kód v <code>apps/android</code>, návod v jejím README):
+zapněte <em>Možnosti pro vývojáře</em>, <em>Ladění USB</em> a pak <strong>Možnosti pro vývojáře → Vybrat aplikaci pro simulaci polohy → GPSTorner</strong>.</p>
+<h2>3. Bridge ve Windows</h2>
+<p>Nainstalujte Node.js 20+ a Android Platform-Tools; spusťte <code>node app\src\cli.mjs</code>. Android emulátory a telefony fungují.
+<strong>Ovládání iPhonu z Windows není možné</strong>, protože nástroj <code>devicectl</code> od Applu existuje pouze pro macOS.</p>
+<h2>4. Nativní aplikace <a id="native"></a></h2>
+<h3>Desktopová aplikace (macOS, Windows, Linux) – doporučeno</h3>
+<p>Jedno okno s celým GPSTornerem <strong>a</strong> vestavěným propojením se zařízeními (Rust, bez Node.js). Spáruje se samo
+a při ukončení (nebo v liště → <em>Nouzové zastavení</em>) vrátí všem zařízením skutečnou polohu.</p>
+<ul>
+<li><strong>Linux:</strong> <code>GPSTorner_0.2.0_amd64.deb</code> (stránka Stažení) → <code>sudo apt install ./GPSTorner_0.2.0_amd64.deb</code>.</li>
+<li><strong>macOS / Windows:</strong> hotový instalátor zatím nevydáváme. Sestavení:<ol>
+<li>Nainstalujte Node.js 22, pnpm (<code>corepack enable</code>), Rust (rustup.rs). macOS: Xcode command line tools.
+Windows: Microsoft C++ Build Tools + WebView2 (ve Windows 11 předinstalováno).</li>
+<li>Ve složce se zdrojovým kódem: <code>pnpm install &amp;&amp; pnpm --filter @gpstorner/desktop build</code></li>
+<li>Výsledek: <code>apps/desktop/target/release/bundle/dmg/GPSTorner_0.2.0_*.dmg</code> (macOS) nebo
+<code>…/bundle/nsis/GPSTorner_0.2.0_x64-setup.exe</code> (Windows).
+Nebo nahrajte zdrojový kód na GitHub: <code>.github/workflows/build.yml</code> sestaví .dmg, .exe, .deb, Android APK i iOS aplikaci na serverech GitHubu.</li>
+</ol>
+</li>
+<li>Nepodepsanou aplikaci macOS při prvním spuštění zablokuje Gatekeeper: pravé tlačítko → <em>Otevřít</em>, nebo Nastavení systému → Soukromí a zabezpečení → <em>Přesto otevřít</em>.</li>
+<li>Varianta bez okna a bez Node.js: <code>cargo build --release -p gpstorner-bridge-core</code> → <code>gpstorner-bridge</code> (stejné volby jako Node bridge).</li>
+</ul>
+<h3>Aplikace pro Android</h3>
+<p>Potřebná jen pro <strong>fyzické telefony s Androidem</strong> (emulátory fungují bez ní). Zdroj: <code>apps/android</code>.
+Sestavte v Android Studiu nebo <code>./gradlew assembleDebug</code>, nainstalujte <code>adb install -r app-debug.apk</code>, potom
+Možnosti pro vývojáře → <em>Vybrat aplikaci pro simulaci polohy</em> → GPSTorner. Podrobnosti: <code>apps/android/README.md</code>.</p>
+<h3>Aplikace pro iPhone (kontrola polohy)</h3>
+<p>iOS nedovolí žádné aplikaci změnit polohu – to dělá desktopová aplikace na Macu přes <code>devicectl</code>.
+Aplikace pro iPhone (<code>apps/ios</code>, SwiftUI) ukazuje polohu, kterou iOS hlásí aplikacím, se štítkem <em>Simulovaná / Skutečná GPS</em>,
+takže si ověříte, že změna proběhla. Otevřete <code>GPSTorner.xcodeproj</code> v Xcode, zvolte svůj tým (přihlášený v Xcode – GPSTorner
+nikdy nežádá Apple ID) a stiskněte Run.</p>
+<h2>5. Odinstalace / smazání dat</h2>
+<ul>
+<li>Webová aplikace: <strong>Nastavení → Smazat všechna lokální data</strong> (nebo vymažte data webu v prohlížeči).</li>
+<li>Bridge: ukončete ho Ctrl+C a smažte složku. Na disk nic neukládá.</li>
+</ul>
+</article>
+      <article id="compatibility" data-lang="*"><h1>Compatibility matrix / Přehled kompatibility</h1>
+<p>Legend: ✅ implemented and tested here · 🟡 implemented, <strong>not yet tested on real hardware/OS</strong> · 🔧 source only, needs build · ❌ not possible</p>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Mechanism</th>
+<th>Status</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Web app – Chrome (desktop + mobile emulation)</td>
+<td>in-app simulation</td>
+<td>✅</td>
+<td><code>tests/e2e/run.mjs</code> – 34/34 in headless Chrome, 8 viewports</td>
+</tr>
+<tr>
+<td>Web app – Safari / Firefox / Edge</td>
+<td>in-app simulation</td>
+<td>🟡</td>
+<td>standard web APIs only; not run in those browsers yet</td>
+</tr>
+<tr>
+<td>iPhone (iOS 17+, incl. iPhone 16 Plus / iOS 27) via Mac</td>
+<td><code>xcrun devicectl device simulate location coordinate/clear</code></td>
+<td>🟡</td>
+<td>command syntax taken from Xcode 27 user reports; bridge tested with recorded fake <code>xcrun</code></td>
+</tr>
+<tr>
+<td>iOS Simulator via Mac</td>
+<td><code>xcrun simctl location &lt;udid&gt; set/clear</code></td>
+<td>🟡</td>
+<td>same – fake binary tests</td>
+</tr>
+<tr>
+<td>Xcode scheme / GPX replay</td>
+<td>timed <code>&lt;wpt&gt;&lt;time&gt;</code> GPX export</td>
+<td>✅ (file format)</td>
+<td>unit test <code>xcode gpx has timed waypoints</code></td>
+</tr>
+<tr>
+<td>Android emulator</td>
+<td><code>adb emu geo fix &lt;lng&gt; &lt;lat&gt;</code></td>
+<td>🟡</td>
+<td>fake <code>adb</code> tests</td>
+</tr>
+<tr>
+<td>Android phone</td>
+<td>mock location provider app + adb broadcast</td>
+<td>🔧</td>
+<td>app source pending (phase 9)</td>
+</tr>
+<tr>
+<td>macOS desktop app (Tauri)</td>
+<td>wraps web app + bridge</td>
+<td>🔧</td>
+<td>phase 6</td>
+</tr>
+<tr>
+<td>Windows desktop app</td>
+<td>wraps web app; Android only</td>
+<td>🔧</td>
+<td>phase 9</td>
+</tr>
+<tr>
+<td>iPhone without a computer</td>
+<td>–</td>
+<td>❌</td>
+<td>iOS has no public API for apps to set the system location</td>
+</tr>
+<tr>
+<td>iPhone from Windows</td>
+<td>–</td>
+<td>❌</td>
+<td><code>devicectl</code> is macOS-only</td>
+</tr>
+</tbody></table>
+<p>GPSTorner never claims a system location change it cannot perform: in the browser the status always reads
+“In GPSTorner only”; device states come from the platform tools.</p>
+</article>
+      <article id="limitations" data-lang="*"><h1>Technical limitations / Technická omezení</h1>
+<ol>
+<li><strong>Browsers cannot change a device’s system location.</strong> The web app simulates inside GPSTorner only.</li>
+<li><strong>iOS has no public API for third-party apps to set the system-wide location.</strong> Device simulation on iPhone
+needs a Mac with Xcode (<code>devicectl</code>) – a developer testing mechanism. No jailbreak, no private APIs.</li>
+<li><strong>devicectl is macOS-only</strong> → iPhone control from Windows/Linux is impossible with official tools.</li>
+<li><strong>No read-back:</strong> neither iOS nor Android tools report the currently simulated coordinate, so GPSTorner shows
+“command accepted” rather than claiming verification. After Reset, device states are re-queried.</li>
+<li><strong>devicectl syntax may change</strong> between Xcode releases. Implemented per Xcode 27 reports:
+<code>device simulate location coordinate -d &lt;id&gt; --latitude &lt;lat&gt; --longitude &lt;lng&gt;</code> / <code>… clear -d &lt;id&gt;</code>.
+Not yet executed against real hardware by us.</li>
+<li><strong>Background execution:</strong> browsers throttle hidden tabs; schedules and long routes run only while GPSTorner is open.
+The engine keeps simulation time consistent with a 1 s timer when hidden, but browsers may suspend it entirely.</li>
+<li><strong>Android phones</strong> need the GPSTorner app selected as <em>mock location app</em>; apps can detect mock locations
+(<code>Location.isMock()</code>).</li>
+<li><strong>Third-party apps</strong> may detect or ignore simulated locations. GPSTorner makes no promise of undetectability.</li>
+<li><strong>Public services</strong> (OpenFreeMap, Photon, Nominatim, FOSSGIS OSRM) are fair-use: no bulk use, Nominatim max 1 req/s
+and no autocomplete (GPSTorner uses Photon for suggestions and Nominatim only on Enter).</li>
+<li><strong>Satellite imagery</strong> (Sentinel-2 cloudless 2020, EOX) is CC BY-NC-SA 4.0: fine for this free, non-commercial
+project; replace it for commercial forks. Max zoom ~15.</li>
+<li><strong>Flight model</strong> is a plausible kinematic model (phases, climb/descent rates), not a flight-dynamics simulator.</li>
+<li><strong>Native installers</strong> (.dmg, .exe, .apk) cannot be built or signed in the Linux CI used here; source projects and
+build scripts are provided instead. Apple notarisation needs a paid Apple Developer account if you distribute.</li>
+</ol>
+</article>
+      <article id="troubleshooting" data-lang="*"><h1>Troubleshooting / Řešení potíží</h1>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>“Map style could not be loaded”</td>
+<td>No internet or tile host blocked</td>
+<td>App switches to an offline background; check connection / ad-blocker.</td>
+</tr>
+<tr>
+<td>Search shows “rate limit”</td>
+<td>Public Nominatim/Photon fair-use limit</td>
+<td>Wait a moment, or set your own servers in Settings → Data providers.</td>
+</tr>
+<tr>
+<td>Route falls back to straight lines</td>
+<td>OSRM unreachable or no road route</td>
+<td>Message shows the reason; try another mode or self-host OSRM.</td>
+</tr>
+<tr>
+<td>Bridge: “Bridge unreachable”</td>
+<td>Bridge not running / wrong port</td>
+<td>Start <code>node app/src/cli.mjs</code>, check the URL in Devices.</td>
+</tr>
+<tr>
+<td>Bridge: “Invalid pairing code”</td>
+<td>Code changes at each start</td>
+<td>Copy the new code from the terminal or start with <code>--token</code>.</td>
+</tr>
+<tr>
+<td>Bridge: “Origin … not allowed”</td>
+<td>Hosted site not allow-listed</td>
+<td>Start Bridge with <code>--allow-origin https://your-site</code>.</td>
+</tr>
+<tr>
+<td>Safari can’t reach Bridge from https site</td>
+<td>Mixed-content protection</td>
+<td>Open the app from the Bridge URL <code>http://127.0.0.1:7420</code>.</td>
+</tr>
+<tr>
+<td>iPhone “Permission Required”</td>
+<td>Not trusted or Developer Mode off</td>
+<td>Trust the computer; enable Developer Mode and restart.</td>
+</tr>
+<tr>
+<td>devicectl error “device is locked”</td>
+<td>Device locked</td>
+<td>Unlock the iPhone and retry.</td>
+</tr>
+<tr>
+<td>Android phone “Unsupported”</td>
+<td>GPSTorner Android app not installed</td>
+<td>Install the APK and select it as mock location app.</td>
+</tr>
+<tr>
+<td>Schedules didn’t run</td>
+<td>Tab was closed or suspended</td>
+<td>Schedules only run while GPSTorner is open and visible.</td>
+</tr>
+</tbody></table>
+</article>
+      <article id="privacy-sec" data-lang="*"><h1>Privacy / Soukromí <a id="privacy"></a></h1>
+<p><strong>EN</strong> – GPSTorner has no backend, no accounts, no analytics and no advertising. All places, routes, schedules,
+history and settings are stored locally in your browser’s IndexedDB (desktop: the app’s web view storage) and can be
+deleted in <em>Settings → Delete all local data</em>.</p>
+<p>External services contacted <strong>directly from your browser</strong>, only when you use the corresponding feature:</p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Purpose</th>
+<th>Data they receive</th>
+<th>Policy</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>OpenFreeMap (tiles.openfreemap.org)</td>
+<td>map tiles, fonts</td>
+<td>IP address, visible map area</td>
+<td>openfreemap.org</td>
+</tr>
+<tr>
+<td>EOX s2maps (tiles.maps.eox.at)</td>
+<td>satellite tiles (only when Satellite is selected)</td>
+<td>IP, map area</td>
+<td>s2maps.eu</td>
+</tr>
+<tr>
+<td>Photon by Komoot (photon.komoot.io)</td>
+<td>search suggestions</td>
+<td>IP, typed text (≥3 chars)</td>
+<td>photon.komoot.io</td>
+</tr>
+<tr>
+<td>Nominatim / OSMF (nominatim.openstreetmap.org)</td>
+<td>full search on Enter</td>
+<td>IP, search text</td>
+<td>osmfoundation.org/wiki/Privacy_Policy</td>
+</tr>
+<tr>
+<td>FOSSGIS OSRM (routing.openstreetmap.de)</td>
+<td>road routes</td>
+<td>IP, waypoint coordinates</td>
+<td>routing.openstreetmap.de</td>
+</tr>
+</tbody></table>
+<p>All URLs can be replaced with self-hosted instances in <em>Settings → Data providers</em>. The GPSTorner Bridge runs on
+your computer (127.0.0.1 only), needs a pairing code, never asks for Apple ID credentials or verification codes and
+stores nothing on disk.</p>
+<p><strong>CZ</strong> – GPSTorner nemá backend, účty, analytiku ani reklamy. Místa, trasy, plány, historie a nastavení jsou uloženy
+lokálně v IndexedDB vašeho prohlížeče a lze je smazat v <em>Nastavení → Smazat všechna lokální data</em>. Výše uvedené služby
+kontaktuje přímo váš prohlížeč, a to jen při použití příslušné funkce; vidí vaši IP adresu a požadovanou oblast,
+text nebo souřadnice. Adresy lze nahradit vlastními servery v <em>Nastavení → Poskytovatelé dat</em>. Bridge běží jen na
+vašem počítači (127.0.0.1), vyžaduje párovací kód, nikdy nežádá Apple ID ani ověřovací kódy a nic neukládá na disk.</p>
+</article>
+      <article id="licenses" data-lang="*"><h1>Open-source licences / Použité licence <a id="licenses"></a></h1>
+<p>GPSTorner itself is MIT-licensed. It bundles or uses:</p>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Licence</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>React, React DOM</td>
+<td>MIT</td>
+<td>web UI</td>
+</tr>
+<tr>
+<td>Vite, Rolldown</td>
+<td>MIT</td>
+<td>build</td>
+</tr>
+<tr>
+<td>Tailwind CSS</td>
+<td>MIT</td>
+<td>styling</td>
+</tr>
+<tr>
+<td>Motion (motion.dev)</td>
+<td>MIT</td>
+<td>animations</td>
+</tr>
+<tr>
+<td>Lucide icons (lucide-react)</td>
+<td>ISC</td>
+<td>icons</td>
+</tr>
+<tr>
+<td>MapLibre GL JS</td>
+<td>BSD-3-Clause</td>
+<td>map rendering</td>
+</tr>
+<tr>
+<td>Zustand</td>
+<td>MIT</td>
+<td>state</td>
+</tr>
+<tr>
+<td>idb-keyval</td>
+<td>Apache-2.0</td>
+<td>IndexedDB storage</td>
+</tr>
+<tr>
+<td>Inter (via @fontsource-variable/inter)</td>
+<td>SIL OFL 1.1</td>
+<td>font</td>
+</tr>
+<tr>
+<td>marked</td>
+<td>MIT</td>
+<td>docs build only</td>
+</tr>
+<tr>
+<td>Vitest, happy-dom, Playwright-core</td>
+<td>MIT / Apache-2.0</td>
+<td>tests only</td>
+</tr>
+<tr>
+<td>TypeScript</td>
+<td>Apache-2.0</td>
+<td>build only</td>
+</tr>
+</tbody></table>
+<p>Data and services:</p>
+<table>
+<thead>
+<tr>
+<th>Data / service</th>
+<th>Licence / terms</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>OpenStreetMap data</td>
+<td>ODbL 1.0 – © OpenStreetMap contributors</td>
+</tr>
+<tr>
+<td>OpenFreeMap tiles &amp; styles (OpenMapTiles schema)</td>
+<td>free, attribution required; styles BSD-3 / CC-BY</td>
+</tr>
+<tr>
+<td>Sentinel-2 cloudless 2020 by EOX</td>
+<td>CC BY-NC-SA 4.0 (contains modified Copernicus Sentinel data)</td>
+</tr>
+<tr>
+<td>OurAirports airport data</td>
+<td>Public domain</td>
+</tr>
+<tr>
+<td>Photon (Komoot)</td>
+<td>fair-use public API</td>
+</tr>
+<tr>
+<td>Nominatim (OSMF)</td>
+<td>usage policy: ≤1 req/s, no autocomplete, attribution</td>
+</tr>
+<tr>
+<td>OSRM (FOSSGIS routing.openstreetmap.de)</td>
+<td>fair-use; OSRM software BSD-2-Clause</td>
+</tr>
+</tbody></table>
+<p>Not used: GhostlyGPS code, assets, texts or branding.</p>
+<h2>Desktop app / Rust bridge (apps/desktop)</h2>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Licence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tauri 2 (tauri, tauri-build, wry, tao)</td>
+<td>MIT / Apache-2.0</td>
+</tr>
+<tr>
+<td>tiny_http</td>
+<td>MIT / Apache-2.0</td>
+</tr>
+<tr>
+<td>serde, serde_json</td>
+<td>MIT / Apache-2.0</td>
+</tr>
+<tr>
+<td>getrandom</td>
+<td>MIT / Apache-2.0</td>
+</tr>
+<tr>
+<td>percent-encoding</td>
+<td>MIT / Apache-2.0</td>
+</tr>
+<tr>
+<td>ctrlc</td>
+<td>MIT / Apache-2.0</td>
+</tr>
+<tr>
+<td>Full transitive list: <code>cd apps/desktop &amp;&amp; cargo tree</code> (all permissive licences).</td>
+<td></td>
+</tr>
+</tbody></table>
+<h2>Android app (apps/android)</h2>
+<p>Android framework only (Apache-2.0). No third-party libraries.</p>
+<h2>iPhone app (apps/ios)</h2>
+<p>Apple SwiftUI, MapKit, CoreLocation (system frameworks). No third-party libraries.</p>
+</article>
+    </div>
+  </main>
+  <script type="module" src="/src/docs.ts"></script>
+</body>
+</html>

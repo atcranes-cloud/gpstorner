@@ -1,0 +1,17 @@
+node_modules/
+dist/
+releases/*.zip
+.DS_Store
+*.log
+.env
+apps/desktop/src-tauri/target/
+apps/android/.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/ios/build/
+apps/ios/DerivedData/
+test-results/
+apps/desktop/target/
+apps/desktop/src-tauri/gen/
+releases/
+dist-local/

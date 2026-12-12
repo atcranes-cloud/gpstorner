@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GPSTorner</string>
+    <string name="tagline">Mock location provider for the GPSTorner Bridge</string>
+    <string name="state_permission">Permission required</string>
+    <string name="detail_permission">Open Developer options → Select mock location app → GPSTorner. Until then GPSTorner cannot change this phone\'s location.</string>
+    <string name="state_ready">Connected – ready</string>
+    <string name="detail_ready">Waiting for commands from the GPSTorner Bridge on your computer (USB debugging).</string>
+    <string name="state_active">Simulation active</string>
+    <string name="detail_active">Apps that read Android location now receive the simulated position. Apps may detect it as a mock location.</string>
+    <string name="last_error">Last error: %1$s</string>
+    <string name="no_location">No simulated location – the phone uses its real location.</string>
+    <string name="updated">Updated %1$s</string>
+    <string name="action_clear">Reset to real location</string>
+    <string name="open_dev_options">Open Developer options</string>
+    <string name="channel_name">Location simulation</string>
+    <string name="notif_title">GPSTorner simulation active</string>
+    <string name="notif_text">This phone reports a simulated location.</string>
+    <string name="how_to">1. Settings → About phone → tap Build number 7× to enable Developer options.\n2. Developer options → USB debugging: on.\n3. Developer options → Select mock location app → GPSTorner.\n4. Connect the phone to your computer, start GPSTorner (desktop app or Bridge) and allow USB debugging.\n5. In GPSTorner → Devices, enable “Send simulation” for this phone.\n\nGPSTorner has no internet permission and stores nothing outside this phone.</string>
+</resources>

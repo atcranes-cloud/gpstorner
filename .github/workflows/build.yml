@@ -1,0 +1,82 @@
+# Builds every GPSTorner deliverable on GitHub's hosted runners (free for public repos).
+# Artifacts appear on the workflow run page. Nothing here is signed with any key – sign with your own.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - uses: actions/upload-artifact@v4
+        with: { name: GPSTorner-Netlify, path: releases/GPSTorner-Netlify.zip }
+      - uses: actions/upload-artifact@v4
+        with: { name: GPSTorner-Bridge-node, path: releases/GPSTorner-Bridge.zip }
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, args: '--target universal-apple-darwin', rust: 'aarch64-apple-darwin,x86_64-apple-darwin' }
+          - { os: windows-latest, args: '', rust: '' }
+          - { os: ubuntu-22.04, args: '', rust: '' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: '${{ matrix.rust }}' }
+      - if: matrix.os == 'ubuntu-22.04'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - run: pnpm install --frozen-lockfile
+      - run: cargo test -p gpstorner-bridge-core
+        working-directory: apps/desktop
+      - run: pnpm --filter @gpstorner/web-app build
+      - run: pnpm exec tauri build ${{ matrix.args }}
+        working-directory: apps/desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GPSTorner-desktop-${{ matrix.os }}
+          path: |
+            apps/desktop/target/**/release/bundle/dmg/*.dmg
+            apps/desktop/target/**/release/bundle/nsis/*.exe
+            apps/desktop/target/**/release/bundle/msi/*.msi
+            apps/desktop/target/**/release/bundle/deb/*.deb
+            apps/desktop/target/**/release/bundle/appimage/*.AppImage
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - run: ./gradlew --no-daemon assembleDebug
+        working-directory: apps/android
+      - uses: actions/upload-artifact@v4
+        with: { name: GPSTorner-Android-debug-apk, path: apps/android/app/build/outputs/apk/debug/*.apk }
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for iOS Simulator (unsigned – install on a phone from Xcode with your own team)
+        run: xcodebuild -project apps/ios/GPSTorner.xcodeproj -scheme GPSTorner -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
