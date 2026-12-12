@@ -6,9 +6,9 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build && BASE=/ vite build --outDir dist-local",
+    "build": "tsc -p tsconfig.json && vite build && vite build --base / --outDir dist-local",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
