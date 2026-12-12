@@ -80,3 +80,29 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build for iOS Simulator (unsigned – install on a phone from Xcode with your own team)
         run: xcodebuild -project apps/ios/GPSTorner.xcodeproj -scheme GPSTorner -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+  # On a version tag (git tag v0.2.0 && git push --tags) publish the installers as a GitHub Release,
+  # so they can be downloaded with one click from the repository's "Releases" page.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [web, desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - name: Collect installers
+        run: |
+          mkdir -p out
+          find artifacts -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.msi' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.zip' \) -exec cp {} out/ \;
+          cp artifacts/GPSTorner-Android-debug-apk/app-debug.apk out/GPSTorner-Android.apk
+          ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: false
+          body: |
+            GPSTorner ${{ github.ref_name }} – free GPS simulation for your own developer devices.
+            Installers are not signed/notarized. macOS: right-click the app → Open on first launch.
+            Windows: SmartScreen → More info → Run anyway. Android APK is a debug build.
