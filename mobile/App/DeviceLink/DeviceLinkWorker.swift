@@ -25,7 +25,7 @@ enum DeviceLinkError: LocalizedError {
         if m.contains("developer mode") || m.contains("developermode") { return "\(message) – zapněte Vývojářský režim (Nastavení › Soukromí a zabezpečení)." }
         if m.contains("password") || m.contains("locked") { return "\(message) – odemkněte iPhone a zkuste to znovu." }
         if m.contains("pairing") || m.contains("invalidhostid") || m.contains("invalid host") { return "\(message) – párovací soubor neplatí (změna kódu / reset důvěry). Vytvořte nový." }
-        if m.contains("timeout") || m.contains("timed out") { return "\(message) – vypršel čas. Je LocalDevVPN zapnutá?" }
+        if m.contains("timeout") || m.contains("timed out") { return "\(message) – vypršel čas. Je místní VPN (LocalDevVPN / WireGuard) zapnutá?" }
         return message
     }
 }

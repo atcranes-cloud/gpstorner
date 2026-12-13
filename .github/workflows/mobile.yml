@@ -46,13 +46,20 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ${{ runner.temp }}/idevice-target
-          key: idevice-${{ hashFiles('mobile/scripts/build-idevice.sh') }}
+            ${{ runner.temp }}/emproxy-target
+          key: idevice-${{ hashFiles('mobile/scripts/build-idevice.sh', 'mobile/scripts/build-emproxy.sh') }}
       - name: Build idevice xcframework
         env: { CARGO_TARGET_DIR: '${{ runner.temp }}/idevice-target' }
         run: |
           mobile/scripts/build-idevice.sh
           ls -la mobile/Vendor/IDevice.xcframework/*/
           grep -c "location_simulation_set\|image_mounter_mount_personalized\|core_device_proxy_create_tcp_adapter" mobile/Vendor/IDevice.xcframework/ios-arm64/Headers/idevice.h
+      - name: Build em_proxy xcframework (WireGuard loopback)
+        env: { EMPROXY_TARGET_DIR: '${{ runner.temp }}/emproxy-target' }
+        run: |
+          mobile/scripts/build-emproxy.sh
+          ls -la mobile/Vendor/EMProxy.xcframework/*/
+          nm -gU mobile/Vendor/EMProxy.xcframework/ios-arm64/libem_proxy.a 2>/dev/null | grep -E "_(start|stop)_emotional_damage" | head
       - name: Check Developer Disk Image mirror is reachable
         run: |
           for f in Image.dmg Image.dmg.trustcache BuildManifest.plist; do
@@ -103,11 +110,14 @@ jobs:
           mkdir -p out/GPSTorner-Mobile
           rsync -a --exclude '.build' --exclude 'DerivedData' mobile/ out/GPSTorner-Mobile/
           cp mobile/docs/INSTALACE.cs.md out/GPSTorner-Mobile/NAVOD-INSTALACE.md
+          cp mobile/App/Resources/GPSTorner-WireGuard.conf out/GPSTorner-Mobile/GPSTorner-WireGuard.conf
           cd out && zip -qry GPSTorner-Mobile.zip GPSTorner-Mobile && ls -la
       - uses: actions/upload-artifact@v4
         with: { name: GPSTorner-Mobile, path: out/GPSTorner-Mobile.zip }
       - uses: actions/upload-artifact@v4
         with: { name: GPSTorner-Mobile-ipa, path: GPSTorner-Mobile-unsigned.ipa }
+      - uses: actions/upload-artifact@v4
+        with: { name: GPSTorner-Mobile-wireguard, path: mobile/App/Resources/GPSTorner-WireGuard.conf }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: GPSTorner-Mobile-screenshots, path: shots/, if-no-files-found: ignore }
@@ -128,6 +138,6 @@ jobs:
         run: |
           gh release delete mobile-latest --yes --cleanup-tag || true
           shopt -s nullglob
-          gh release create mobile-latest dl/GPSTorner-Mobile/GPSTorner-Mobile.zip dl/GPSTorner-Mobile-ipa/GPSTorner-Mobile-unsigned.ipa dl/GPSTorner-Mobile-screenshots/*.png \
+          gh release create mobile-latest dl/GPSTorner-Mobile/GPSTorner-Mobile.zip dl/GPSTorner-Mobile-ipa/GPSTorner-Mobile-unsigned.ipa dl/GPSTorner-Mobile-wireguard/GPSTorner-WireGuard.conf dl/GPSTorner-Mobile-screenshots/*.png \
             --target "${{ github.sha }}" --prerelease --title "GPSTorner Mobile (iPhone) – Xcode projekt" \
             --notes "Kompletní Xcode projekt GPSTorner Mobile (sestaveno a otestováno na GitHub Actions, commit ${{ github.sha }}). Návod: NAVOD-INSTALACE.md v ZIPu."

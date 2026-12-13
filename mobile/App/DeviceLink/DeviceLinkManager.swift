@@ -44,6 +44,16 @@ final class DeviceLinkManager {
         didSet { UserDefaults.standard.set(host, forKey: "deviceHost") }
     }
 
+    /// Which loopback VPN the user uses (LocalDevVPN/StosVPN or WireGuard + built-in em_proxy).
+    var vpn: LoopbackVPN = LoopbackVPN(rawValue: UserDefaults.standard.string(forKey: "loopbackVPN") ?? "") ?? .localDevVPN {
+        didSet {
+            UserDefaults.standard.set(vpn.rawValue, forKey: "loopbackVPN")
+            if vpn == .localDevVPN { WireGuardLoopback.stop() }
+        }
+    }
+
+    var vpnName: String { vpn == .wireGuard ? "WireGuard" : "LocalDevVPN" }
+
     let store = PairingStore()
     let ddi = DDIStore()
     private let worker = DeviceLinkWorker()
@@ -85,8 +95,19 @@ final class DeviceLinkManager {
 
     // MARK: Connection
 
-    /// Quick check whether LocalDevVPN routes to the device's lockdown port.
+    /// With WireGuard, the em_proxy listener must run inside GPSTorner before the tunnel can carry anything.
+    private func prepareLoopback() -> String? {
+        guard vpn == .wireGuard else { return nil }
+        let wasRunning = WireGuardLoopback.isRunning
+        let err = WireGuardLoopback.start()
+        if err == nil, !wasRunning { note("WireGuard most běží na \(WireGuardLoopback.bindAddress).") }
+        return err
+    }
+
+    /// Quick check whether the loopback VPN routes to the device's lockdown port.
     func probeVPN() async -> Bool {
+        if let err = prepareLoopback() { note(err); return false }
+        if vpn == .wireGuard { try? await Task.sleep(for: .milliseconds(300)) }
         await withCheckedContinuation { cont in
             let conn = NWConnection(host: NWEndpoint.Host(host), port: 62078, using: .tcp)
             let once = OnceFlag()
@@ -106,9 +127,12 @@ final class DeviceLinkManager {
         guard DeviceLinkWorker.isAvailable else { state = .failed("Tato sestava neobsahuje knihovnu idevice."); return }
         guard let pairing = store.data else { state = .notConfigured; return }
         if case .connecting = state { return }
-        state = .connecting("Kontroluji LocalDevVPN…")
+        state = .connecting("Kontroluji \(vpnName)…")
+        if let err = prepareLoopback() { state = .failed(err); return }
         guard await probeVPN() else {
-            state = .failed("LocalDevVPN není připojená (\(host):62078 nedostupné). Otevřete LocalDevVPN a zapněte ji.")
+            state = .failed(vpn == .wireGuard
+                ? "WireGuard tunel nepřenáší data (\(host):62078 nedostupné). V aplikaci WireGuard zapněte tunel „GPSTorner“ a zkuste znovu."
+                : "LocalDevVPN není připojená (\(host):62078 nedostupné). Otevřete LocalDevVPN a zapněte ji.")
             note("VPN sonda selhala.")
             scheduleReconnect()
             return
@@ -152,7 +176,7 @@ final class DeviceLinkManager {
 
     func disconnect() {
         reconnectTask?.cancel()
-        Task { await worker.disconnect(clearFirst: true) }
+        Task { await worker.disconnect(clearFirst: true); WireGuardLoopback.stop() }
         lastSentAt = nil
         if store.hasPairingFile { state = .idle }
     }

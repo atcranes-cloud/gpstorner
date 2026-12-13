@@ -28,7 +28,7 @@
   (iOS 15+) naopak umožňuje simulaci **rozpoznat** – GPSTorner ji používá k ověření.
 - Simulaci polohy poskytuje vývojářská služba (Developer Disk Image, Vývojářský režim, párování hostitele).
 - Od iOS 17 vede k vývojářským službám tunel CoreDeviceProxy/RSD; knihovna **idevice** (MIT) ho umí otevřít i zevnitř
-  iPhonu, pokud provoz projde místní VPN smyčkou (**LocalDevVPN**, App Store) a aplikace má párovací záznam.
+  iPhonu, pokud provoz projde místní VPN smyčkou (**LocalDevVPN** z App Store, nebo oficiální **WireGuard** + most em_proxy vestavěný v GPSTorneru) a aplikace má párovací záznam.
   Tento princip používají open-source projekty (StikDebug, Waypoint). iOS 27 navíc umí párování spustit z iPhonu
   (Vývojářský režim › párování s hostitelem) – zatím jen přes nástroje třetích stran, proto návod používá Mac.
 - Bezplatný podpis (Personal Team) platí 7 dní, max. 3 aplikace, 10 identifikátorů / 7 dní.

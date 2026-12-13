@@ -32,10 +32,26 @@ struct DeviceLinkScreen: View {
             }
 
             Section {
-                step(done: vpnOK == true, title: vpnOK == nil ? "LocalDevVPN – neotestováno" : (vpnOK! ? "LocalDevVPN je připojená" : "LocalDevVPN není připojená"),
-                     detail: "Bezplatná aplikace z App Store. Vytvoří místní VPN, přes kterou GPSTorner mluví s vlastním iPhonem (žádná data neodcházejí ven). Zapněte ji před připojením.")
+                Picker("Místní VPN", selection: $link.vpn) {
+                    ForEach(LoopbackVPN.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: link.vpn) { _, _ in vpnOK = nil }
+                if link.vpn == .wireGuard {
+                    step(done: vpnOK == true, title: vpnOK == nil ? "WireGuard – neotestováno" : (vpnOK! ? "WireGuard tunel funguje" : "WireGuard tunel nepřenáší data"),
+                         detail: "Oficiální aplikace WireGuard z App Store (dostupná i v Česku). 1) Uložte tunel tlačítkem níže a otevřete ho ve WireGuardu. 2) Ve WireGuardu zapněte tunel „GPSTorner“. Tunel vede jen na 127.0.0.1 uvnitř iPhonu – internet ani data jím neprocházejí. Funguje jen, když běží GPSTorner (most em_proxy je uvnitř aplikace).")
+                    if let url = WireGuardLoopback.configURL {
+                        ShareLink(item: url) { Label("Uložit tunel pro WireGuard (.conf)", systemImage: "square.and.arrow.up") }
+                    }
+                    if !WireGuardLoopback.isAvailableInBuild {
+                        Label("Tato sestava neobsahuje WireGuard most (em_proxy).", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+                    }
+                } else {
+                    step(done: vpnOK == true, title: vpnOK == nil ? "LocalDevVPN – neotestováno" : (vpnOK! ? "LocalDevVPN je připojená" : "LocalDevVPN není připojená"),
+                         detail: "Bezplatná aplikace z App Store (v některých zemích, např. v Česku, nedostupná – pak zvolte WireGuard). Vytvoří místní VPN, přes kterou GPSTorner mluví s vlastním iPhonem (žádná data neodcházejí ven). Zapněte ji před připojením.")
+                }
                 Button("Otestovat spojení") { Task { vpnOK = await link.probeVPN() } }
-            } header: { Text("2. LocalDevVPN") }
+            } header: { Text("2. Místní VPN") }
 
             Section {
                 step(done: link.store.hasPairingFile, title: link.store.hasPairingFile ? "Párovací soubor načten" : "Párovací soubor chybí",
@@ -79,7 +95,8 @@ struct DeviceLinkScreen: View {
             Section("Omezení (pravdivě)") {
                 bullet("Simulace v iOS trvá jen dokud GPSTorner drží spojení. Když iOS aplikaci uspí nebo ukončí, poloha se může vrátit na skutečnou – stav to ukáže při dalším otevření.")
                 bullet("Po restartu iPhonu je třeba GPSTorner znovu otevřít a připojit (vývojářský obraz se připojí znovu).")
-                bullet("Na mobilních datech: LocalDevVPN funguje i bez Wi-Fi, ale chování závisí na iOS a operátorovi – ověřte v sekci 6.")
+                bullet("S WireGuardem musí GPSTorner běžet (most em_proxy je uvnitř aplikace). Když ho iOS ukončí, tunel přestane přenášet data, dokud aplikaci znovu neotevřete.")
+                bullet("Na mobilních datech: místní VPN funguje i bez Wi-Fi, ale chování závisí na iOS a operátorovi – ověřte v sekci 6.")
                 bullet("Změna kódu iPhonu nebo „Resetovat polohu a soukromí“ párovací soubor zneplatní.")
                 bullet("Podpis aplikace z bezplatného Apple účtu platí 7 dní, pak je nutné ji z Macu znovu nainstalovat.")
             }

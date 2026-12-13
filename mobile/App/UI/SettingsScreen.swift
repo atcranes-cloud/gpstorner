@@ -103,7 +103,7 @@ struct CompatibilityView: View {
                 row("Všechny režimy pohybu v aplikaci (teleport, chůze, běh, kolo, auto, let, joystick, procházka, trasy)", true)
                 row("Trasy s více zastávkami, plánování, GPX import/export", true)
                 row("Widget, Live Activity, Dynamic Island", true)
-                row("Systémová poloha (experimentální) – po jednorázovém nastavení: Vývojářský režim + LocalDevVPN + párovací soubor", true)
+                row("Systémová poloha (experimentální) – po jednorázovém nastavení: Vývojářský režim + LocalDevVPN nebo WireGuard + párovací soubor", true)
             }
             Section("Vyžaduje Mac") {
                 row("První instalace aplikace (Xcode)", false)

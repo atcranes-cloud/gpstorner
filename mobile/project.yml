@@ -33,6 +33,8 @@ targets:
       - target: GPSTornerWidgets
       - framework: Vendor/IDevice.xcframework
         embed: false
+      - framework: Vendor/EMProxy.xcframework
+        embed: false
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
       - sdk: libresolv.tbd
@@ -51,7 +53,7 @@ targets:
         NSSupportsLiveActivities: true
         NSLocationWhenInUseUsageDescription: GPSTorner zobrazuje vaši skutečnou polohu a ověřuje, zda iOS skutečně hlásí simulovanou polohu. Poloha nikdy neopouští iPhone.
         NSLocationAlwaysAndWhenInUseUsageDescription: Volitelné – umožní GPSTorneru zůstat aktivní na pozadí, aby simulace polohy iPhonu neskončila při zamčení displeje. Poloha nikdy neopouští iPhone.
-        NSLocalNetworkUsageDescription: GPSTorner se přes LocalDevVPN připojuje k vývojářské službě vlastního iPhonu.
+        NSLocalNetworkUsageDescription: GPSTorner se přes místní VPN (LocalDevVPN nebo WireGuard) připojuje k vývojářské službě vlastního iPhonu.
         UIBackgroundModes: [location]
         CFBundleURLTypes:
           - CFBundleURLName: cz.gpstorner.mobile

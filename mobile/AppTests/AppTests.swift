@@ -58,4 +58,29 @@ final class AppTests: XCTestCase {
         let link = DeviceLinkManager()
         if !link.store.hasPairingFile { XCTAssertEqual(link.state, .notConfigured) }
     }
+
+    func testWireGuardConfigBundled() throws {
+        let url = try XCTUnwrap(WireGuardLoopback.configURL)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("Endpoint = 127.0.0.1:51820"))
+        XCTAssertTrue(text.contains("AllowedIPs = 10.7.0.0/24"))
+    }
+
+    /// Starts the real em_proxy listener (UDP 127.0.0.1:51820), checks the port is taken, then stops it.
+    func testWireGuardLoopbackStartsAndStops() throws {
+        XCTAssertTrue(WireGuardLoopback.isAvailableInBuild, "em_proxy is not linked into this build")
+        XCTAssertNil(WireGuardLoopback.start())
+        XCTAssertTrue(WireGuardLoopback.isRunning)
+        Thread.sleep(forTimeInterval: 0.5)
+        let fd = socket(AF_INET, SOCK_DGRAM, 0)
+        defer { close(fd) }
+        var addr = sockaddr_in()
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = in_port_t(51820).bigEndian
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let rc = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        XCTAssertEqual(rc, -1, "port 51820 should already be bound by em_proxy")
+        WireGuardLoopback.stop()
+        XCTAssertFalse(WireGuardLoopback.isRunning)
+    }
 }

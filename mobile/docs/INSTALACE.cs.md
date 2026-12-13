@@ -66,10 +66,19 @@ Párovací soubor je „klíč“, kterým se GPSTorner představí vlastnímu i
 4. Soubor z Plochy Macu smažte. Je tajný – nikomu ho neposílejte.
 
 ## Krok 8 – (volitelné) Zapnutí „Poloha iPhonu“
-1. Na iPhonu nainstalujte z **App Store** bezplatnou aplikaci **LocalDevVPN** a zapněte v ní VPN (povolit přidání VPN).
+1. Místní VPN – vyberte **jednu** možnost:
+   - **WireGuard (doporučeno v Česku)** – LocalDevVPN v českém App Store není.
+     1. Z App Store nainstalujte oficiální aplikaci **WireGuard** (WireGuard Development Team, zdarma).
+     2. V GPSTorner: **Nastavení › Poloha iPhonu › 2. Místní VPN** › přepněte na **WireGuard** › **Uložit tunel pro WireGuard (.conf)** › v nabídce zvolte **WireGuard**
+        (nebo soubor `GPSTorner-WireGuard.conf` ze ZIPu pošlete AirDropem a otevřete ve WireGuardu; případně ve WireGuardu **+ › Vytvořit ze souboru**).
+     3. WireGuard se zeptá na přidání VPN › **Povolit**. Zapněte tunel **GPSTorner-WireGuard**.
+     4. Tunel vede jen na `127.0.0.1` uvnitř iPhonu (rozsah 10.7.0.0/24). Internet jím **neprochází**, nic se neodesílá ven.
+        Klíče v souboru jsou veřejně známé výchozí klíče em_proxy – nevadí to, protože druhá strana tunelu poslouchá jen uvnitř iPhonu.
+     5. Most (em_proxy) běží **uvnitř GPSTorneru**: když GPSTorner neběží, tunel je zapnutý, ale nic nepřenáší.
+   - **LocalDevVPN** (pokud je ve vašem App Store) – nainstalujte, zapněte, v GPSTorner nechte volbu **LocalDevVPN / StosVPN**.
 2. V GPSTorner: **Nastavení › Poloha iPhonu (systémová)**:
    - potvrďte Vývojářský režim,
-   - **Otestovat spojení** (musí být zeleně „LocalDevVPN je připojená“),
+   - **Otestovat spojení** (musí být zeleně „WireGuard tunel funguje“ nebo „LocalDevVPN je připojená“),
    - **Načíst párovací soubor** › vyberte soubor ze Souborů,
    - zapněte **Měnit polohu iPhonu**. Poprvé se stáhne vývojářský obraz Apple (~20 MB).
 3. Na mapě zvolte místo › **Přesunout sem**. Odznak nahoře ukáže:
@@ -91,7 +100,7 @@ Mac pak už **nepotřebujete** – ani USB, ani stejnou Wi-Fi. Viz omezení ní�
 |---|---|---|
 | Zamčený displej | běží (počítá se z času) | běží, pokud je zapnutý „Běh na pozadí“; iOS může aplikaci přesto uspat |
 | Přepnutí do jiné aplikace | ✔ | ✔ dokud iOS GPSTorner neukončí |
-| Mobilní data | ✔ | LocalDevVPN funguje i bez Wi-Fi, ale závisí na iOS – ověřuje odznak |
+| Mobilní data | ✔ | místní VPN (LocalDevVPN / WireGuard) funguje i bez Wi-Fi, ale závisí na iOS – ověřuje odznak |
 | Bez internetu | ✔ (mapa jen z mezipaměti) | ✔ po prvním stažení vývojářského obrazu |
 | Restart iPhonu | ✔ (stav se nezachová) | ✖ nutné otevřít GPSTorner a připojit znovu |
 | Odpojený Mac | ✔ | ✔ (Mac je potřeba jen pro instalaci, podpis a párovací soubor) |
@@ -105,6 +114,7 @@ Mac pak už **nepotřebujete** – ani USB, ani stejnou Wi-Fi. Viz omezení ní�
 | „Unable to install … iOS 27“ | Aktualizujte Xcode z App Store |
 | „The app could not be verified“ po týdnu | Krok 9 (obnova podpisu) |
 | LocalDevVPN není připojená | Otevřete LocalDevVPN, zapněte, vraťte se do GPSTorner |
+| WireGuard tunel nepřenáší data | Ve WireGuardu zapněte tunel GPSTorner-WireGuard, vraťte se do GPSTorner a klepněte Připojit znovu. Jiná VPN (např. firemní) nesmí běžet současně – iOS dovolí jen jednu |
 | „párovací soubor neplatí“ | Po změně kódu iPhonu nebo resetu důvěry zopakujte krok 7 |
 | Odznak zůstává žlutý | iOS polohu nepotvrdil – nic se nezměnilo. Zkuste Reset polohy a znovu připojit; pošlete mi Záznam z obrazovky Poloha iPhonu |
 
@@ -125,9 +135,10 @@ každých 7 dní přes LocalDevVPN – počítač už nepotřebujete.
 4. V iloaderu se přihlaste Apple ID a zvolte **Install SideStore**. iloader zároveň uloží párovací soubor do SideStore.
 5. Na iPhonu: Nastavení › Obecné › Správa VPN a zařízení › vaše Apple ID › **Důvěřovat**. Zapněte **Vývojářský režim**
    (Nastavení › Soukromí a zabezpečení), pokud se objeví.
-6. Z App Store nainstalujte **LocalDevVPN** a zapněte ji.
+6. Z App Store nainstalujte **LocalDevVPN** a zapněte ji. (V Česku není – SideStore pak potřebuje vlastní VPN dle své
+   dokumentace na docs.sidestore.io; tunel GPSTorner-WireGuard funguje jen, když běží GPSTorner, pro SideStore ho neověřuji.)
 7. Otevřete **SideStore** › záložka My Apps › **+** › vyberte `GPSTorner-Mobile-unsigned.ipa` ze Souborů. SideStore ho podepíše vaším Apple ID a nainstaluje.
 8. Každých 7 dní (nebo dřív) otevřete SideStore se zapnutou LocalDevVPN a klepněte **Refresh All**. Bez Macu.
 
-Pro funkci „Poloha iPhonu“ dál platí kroky 7–8 z varianty A (párovací soubor pro GPSTorner + LocalDevVPN).
+Pro funkci „Poloha iPhonu“ dál platí kroky 7–8 z varianty A (párovací soubor pro GPSTorner + LocalDevVPN nebo WireGuard).
 Limit bezplatného Apple ID: 3 aplikace (SideStore + GPSTorner se vejdou).

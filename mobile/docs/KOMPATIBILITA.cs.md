@@ -24,7 +24,7 @@ Legenda: ✅ funguje · ⚠️ funguje s omezením · ❌ nejde (omezení iOS) �
 | Widget (plocha, zamčená obrazovka) | ✅ (živý stav vyžaduje App Group, viz návod krok 4.6) |
 | Live Activity + Dynamic Island | ✅ (aktualizuje běžící aplikace, bez serveru) |
 | Haptika, ovládání jednou rukou | ✅ |
-| **Změna polohy celého iPhonu** (vidí ji ostatní aplikace) | 🧪 po jednorázovém nastavení: Vývojářský režim + LocalDevVPN + párovací soubor |
+| **Změna polohy celého iPhonu** (vidí ji ostatní aplikace) | 🧪 po jednorázovém nastavení: Vývojářský režim + místní VPN (LocalDevVPN, nebo WireGuard s mostem em_proxy v GPSTorneru) + párovací soubor |
 | Ověření skutečné změny polohy přes Core Location | ✅ |
 | Naplánované trasy | ⚠️ spustí se samy jen při otevřené aplikaci; jinak oznámení → klepnutí spustí |
 
@@ -42,9 +42,9 @@ Legenda: ✅ funguje · ⚠️ funguje s omezením · ❌ nejde (omezení iOS) �
 |---|---|
 | Zamčený displej | ⚠️ běží, je-li zapnutý „Běh na pozadí“ (modrý indikátor, vyšší spotřeba); iOS může aplikaci uspat |
 | Jiná aplikace v popředí | ✅ dokud iOS GPSTorner neukončí – to je celý smysl (ostatní aplikace vidí simulovanou polohu) |
-| Mobilní data bez Wi-Fi | ⚠️ LocalDevVPN je místní (žádná data ven); fungování závisí na iOS – stav ukáže odznak |
+| Mobilní data bez Wi-Fi | ⚠️ místní VPN (LocalDevVPN / WireGuard) je místní (žádná data ven); fungování závisí na iOS – stav ukáže odznak |
 | Bez internetu | ✅ po prvním stažení vývojářského obrazu (mapové podklady jen z mezipaměti) |
-| Restart iPhonu | ❌ simulace skončí; otevřít GPSTorner, zapnout LocalDevVPN, připojit znovu |
+| Restart iPhonu | ❌ simulace skončí; otevřít GPSTorner, zapnout LocalDevVPN nebo tunel ve WireGuardu, připojit znovu |
 | Ukončení aplikace přepínačem | ❌ iOS vrátí skutečnou polohu |
 | Odpojený / vypnutý Mac | ✅ Mac není potřeba |
 
@@ -55,3 +55,12 @@ Legenda: ✅ funguje · ⚠️ funguje s omezením · ❌ nejde (omezení iOS) �
 | Aplikace (stav pravdivosti, trasy v čase, ukládání, letiště) | XCTest v iOS Simulátoru (GitHub Actions) |
 | Sestavení pro skutečný iPhone (arm64) | xcodebuild bez podpisu (GitHub Actions) |
 | Spojení s vývojářskou službou na **fyzickém iPhonu** | ❗ **neotestováno** – nemám přístup k vašemu iPhonu. Aplikace proto úspěch tvrdí jen po potvrzení Core Location. |
+
+## WireGuard místo LocalDevVPN
+| Vlastnost | LocalDevVPN | WireGuard + em_proxy |
+|---|---|---|
+| Dostupnost v českém App Store | ❌ | ✔ (oficiální aplikace WireGuard) |
+| Musí běžet GPSTorner | ne (VPN běží sama) | **ano** – most em_proxy je uvnitř GPSTorneru |
+| Data jdou ven z iPhonu | ne | ne (tunel končí na 127.0.0.1) |
+| Stabilita | lepší | komunita SideStore uvádí, že je méně stabilní než StosVPN/LocalDevVPN |
+| Ověřeno na skutečném iPhonu | ❌ zatím ne | ❌ zatím ne (otestováno jen na simulátoru: most se spustí a obsadí port 51820) |
