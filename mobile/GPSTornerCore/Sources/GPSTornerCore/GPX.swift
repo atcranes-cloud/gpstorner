@@ -1,7 +1,15 @@
 import Foundation
 
-public struct GPXWaypoint: Hashable, Sendable { public var point: GeoPoint; public var name: String }
-public struct GPXTrack: Hashable, Sendable { public var name: String; public var points: [GeoPoint] }
+public struct GPXWaypoint: Hashable, Sendable {
+    public var point: GeoPoint
+    public var name: String
+    public init(point: GeoPoint, name: String) { self.point = point; self.name = name }
+}
+public struct GPXTrack: Hashable, Sendable {
+    public var name: String
+    public var points: [GeoPoint]
+    public init(name: String, points: [GeoPoint]) { self.name = name; self.points = points }
+}
 
 public struct GPXDocument: Sendable {
     public var waypoints: [GPXWaypoint] = []
