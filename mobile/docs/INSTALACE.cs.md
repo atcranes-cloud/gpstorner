@@ -107,3 +107,27 @@ Mac pak už **nepotřebujete** – ani USB, ani stejnou Wi-Fi. Viz omezení ní�
 | LocalDevVPN není připojená | Otevřete LocalDevVPN, zapněte, vraťte se do GPSTorner |
 | „párovací soubor neplatí“ | Po změně kódu iPhonu nebo resetu důvěry zopakujte krok 7 |
 | Odznak zůstává žlutý | iOS polohu nepotvrdil – nic se nezměnilo. Zkuste Reset polohy a znovu připojit; pošlete mi Záznam z obrazovky Poloha iPhonu |
+
+---
+
+# Varianta B – instalace BEZ Xcode (SideStore)
+
+Bez Xcode, bez 15 GB stahování. Mac je potřeba jen jednou (kabel). Podpis pak **SideStore obnovuje sám v iPhonu**
+každých 7 dní přes LocalDevVPN – počítač už nepotřebujete.
+
+> **Upozornění:** iloader a SideStore jsou open-source nástroje třetích stran (ne Apple, ne GPSTorner). Apple ID do nich
+> zadáváte vy; odesílají ho jen Apple kvůli podpisu. Doporučení: použijte Apple ID se zapnutým dvoufázovým ověřením,
+> případně si pro podepisování založte samostatné bezplatné Apple ID. Stahujte jen z oficiálních stránek.
+
+1. Stáhněte **GPSTorner-Mobile-unsigned.ipa** z GitHub Release `mobile-latest` a pošlete ho přes AirDrop do iPhonu (Uložit do Souborů).
+2. Na Mac stáhněte **iloader** z oficiální stránky iloader.app (nebo github.com/nab138/iloader › Releases) a spusťte ho.
+3. Připojte iPhone kabelem, odemkněte, klepněte **Důvěřovat**.
+4. V iloaderu se přihlaste Apple ID a zvolte **Install SideStore**. iloader zároveň uloží párovací soubor do SideStore.
+5. Na iPhonu: Nastavení › Obecné › Správa VPN a zařízení › vaše Apple ID › **Důvěřovat**. Zapněte **Vývojářský režim**
+   (Nastavení › Soukromí a zabezpečení), pokud se objeví.
+6. Z App Store nainstalujte **LocalDevVPN** a zapněte ji.
+7. Otevřete **SideStore** › záložka My Apps › **+** › vyberte `GPSTorner-Mobile-unsigned.ipa` ze Souborů. SideStore ho podepíše vaším Apple ID a nainstaluje.
+8. Každých 7 dní (nebo dřív) otevřete SideStore se zapnutou LocalDevVPN a klepněte **Refresh All**. Bez Macu.
+
+Pro funkci „Poloha iPhonu“ dál platí kroky 7–8 z varianty A (párovací soubor pro GPSTorner + LocalDevVPN).
+Limit bezplatného Apple ID: 3 aplikace (SideStore + GPSTorner se vejdou).
