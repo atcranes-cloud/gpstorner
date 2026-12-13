@@ -75,7 +75,14 @@ jobs:
         working-directory: mobile
         run: |
           set -o pipefail
-          xcodebuild build -project GPSTornerMobile.xcodeproj -scheme GPSTornerMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+          xcodebuild build -project GPSTornerMobile.xcodeproj -scheme GPSTornerMobile -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+      - name: Unsigned IPA (for SideStore / AltStore / Sideloadly – they sign it with your own Apple ID)
+        run: |
+          mkdir -p ipa/Payload
+          cp -R /tmp/dd/Build/Products/Release-iphoneos/GPSTornerMobile.app ipa/Payload/
+          ls ipa/Payload/GPSTornerMobile.app/PlugIns
+          (cd ipa && zip -qry ../GPSTorner-Mobile-unsigned.ipa Payload)
+          ls -la GPSTorner-Mobile-unsigned.ipa
       - name: Screenshots (simulator, light + dark)
         working-directory: mobile
         continue-on-error: true
@@ -100,6 +107,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: GPSTorner-Mobile, path: out/GPSTorner-Mobile.zip }
       - uses: actions/upload-artifact@v4
+        with: { name: GPSTorner-Mobile-ipa, path: GPSTorner-Mobile-unsigned.ipa }
+      - uses: actions/upload-artifact@v4
         if: always()
         with: { name: GPSTorner-Mobile-screenshots, path: shots/, if-no-files-found: ignore }
 
@@ -119,6 +128,6 @@ jobs:
         run: |
           gh release delete mobile-latest --yes --cleanup-tag || true
           shopt -s nullglob
-          gh release create mobile-latest dl/GPSTorner-Mobile/GPSTorner-Mobile.zip dl/GPSTorner-Mobile-screenshots/*.png \
+          gh release create mobile-latest dl/GPSTorner-Mobile/GPSTorner-Mobile.zip dl/GPSTorner-Mobile-ipa/GPSTorner-Mobile-unsigned.ipa dl/GPSTorner-Mobile-screenshots/*.png \
             --target "${{ github.sha }}" --prerelease --title "GPSTorner Mobile (iPhone) – Xcode projekt" \
             --notes "Kompletní Xcode projekt GPSTorner Mobile (sestaveno a otestováno na GitHub Actions, commit ${{ github.sha }}). Návod: NAVOD-INSTALACE.md v ZIPu."
