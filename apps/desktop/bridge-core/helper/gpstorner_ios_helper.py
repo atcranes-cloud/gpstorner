@@ -123,7 +123,7 @@ async def list_devices():
         entry = {"udid": dev.serial, "connection": "usb" if dev.connection_type == "USB" else "network",
                  "name": "iPhone", "model": "", "version": "", "state": "connected", "detail": None}
         try:
-            lockdown = await create_using_usbmux(serial=dev.serial, autopair=False)
+            lockdown = await create_using_usbmux(serial=dev.serial, autopair=False, connection_type=dev.connection_type)
             try:
                 info = lockdown.short_info
                 entry.update(name=info.get("DeviceName") or "iPhone", model=lockdown.display_name or info.get("ProductType") or "",
@@ -136,6 +136,7 @@ async def list_devices():
             finally:
                 await lockdown.close()
         except Exception as e:  # not trusted yet, locked, …
+            traceback.print_exc(file=sys.stderr)
             code, msg = classify(e)
             entry.update(state="permission-required" if code in ("trust", "locked", "developer-mode") else "error", detail=msg)
         if entry["udid"] in SESSIONS:
@@ -149,17 +150,53 @@ async def list_devices():
     return list(seen.values())
 
 
+async def diag():
+    """Raw view for the diagnostics report: what usbmuxd sees and what lockdown says per device."""
+    import os
+    import platform
+    rep = {"python": sys.version.split()[0], "platform": platform.platform(), "pymobiledevice3": PMD3_VERSION,
+           "usbmuxdSocket": os.path.exists("/var/run/usbmuxd") if sys.platform != "win32" else None, "usbmux": [], "lockdown": []}
+    try:
+        devs = await usbmux.list_devices()
+        rep["usbmux"] = [{"serial": d.serial, "connection": d.connection_type} for d in devs]
+    except Exception as e:
+        rep["usbmuxError"] = f"{type(e).__name__}: {e}"
+        rep["usbmuxTrace"] = traceback.format_exc()[-1500:]
+        return rep
+    for d in devs:
+        item = {"serial": d.serial}
+        try:
+            lockdown = await create_using_usbmux(serial=d.serial, autopair=False, connection_type=d.connection_type)
+            try:
+                item.update(paired=lockdown.paired, info=lockdown.short_info)
+                try:
+                    item["developerMode"] = (await lockdown.get_developer_mode_status()) if lockdown.has_developer_mode else None
+                except Exception as e:
+                    item["developerModeError"] = f"{type(e).__name__}: {e}"
+            finally:
+                await lockdown.close()
+        except Exception as e:
+            item["error"] = f"{type(e).__name__}: {e}"
+            item["trace"] = traceback.format_exc()[-1500:]
+        rep["lockdown"].append(item)
+    return rep
+
+
 async def handle(req):
     op = req.get("op")
     if op == "version":
         return {"pymobiledevice3": PMD3_VERSION, "python": sys.version.split()[0], "importError": IMPORT_ERROR}
     if IMPORT_ERROR:
         raise RuntimeError(f"pymobiledevice3 not available: {IMPORT_ERROR}")
+    if op == "diag":
+        return await diag()
     if op == "list":
         try:
             return {"devices": await list_devices()}
         except Exception as e:
             if "usbmux" in (type(e).__name__ + str(e)).lower():
+                if sys.platform == "darwin":
+                    return {"devices": [], "note": "Apple device service (usbmuxd) not reachable – restart the Mac and try again."}
                 return {"devices": [], "note": "Apple device service (usbmuxd) not available. On Windows install “Apple Devices” from the Microsoft Store."}
             raise
     udid = str(req.get("udid", ""))
@@ -218,8 +255,8 @@ async def main():
             out({"id": rid, "ok": True, **res})
         except Exception as e:
             code, msg = classify(e)
-            if "--debug" in sys.argv:
-                traceback.print_exc(file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            sys.stderr.flush()
             out({"id": rid, "ok": False, "code": code, "error": msg})
     # bridge closed the pipe: never leave a device on a simulated location
     for s in list(SESSIONS.values()):

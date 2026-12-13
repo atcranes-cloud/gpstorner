@@ -320,6 +320,8 @@ fn diagnostics(sh: &Shared) -> Value {
     checks.push(json!({ "label": "iPhone helper (no Xcode)", "command": "", "exit": if hs.installed { 0 } else { 1 }, "missing": false,
         "stdout": format!("installed: {} · version: {} · folder: {}", hs.installed, hs.version.unwrap_or_default(), hs.dir), "stderr": hs.error.unwrap_or_default() }));
     let devices = list_devices(sh, true);
+    let mut drivers = Map::new();
+    for d in &sh.drivers { if let Some(v) = d.diagnostics() { drivers.insert(d.name().into(), v); } }
     json!({
         "version": VERSION,
         "platform": format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
@@ -327,5 +329,6 @@ fn diagnostics(sh: &Shared) -> Value {
         "devicesFound": devices.len(),
         "devices": devices.iter().map(|d| json!({ "name": d.name, "kind": d.kind, "state": d.state, "detail": d.detail })).collect::<Vec<_>>(),
         "checks": checks,
+        "drivers": drivers,
     })
 }

@@ -4,6 +4,7 @@ import type { LocationSink, SimFix } from '@gpstorner/simulation-engine';
 export interface BridgeDiagnostics {
   version: string; platform: string; path: string; devicesFound: number;
   devices: { name: string; kind: string; state: string; detail?: string }[];
+  drivers?: Record<string, unknown>;
   checks: { label: string; command: string; exit: number; missing: boolean; stdout: string; stderr: string }[];
 }
 

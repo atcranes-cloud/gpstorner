@@ -47,6 +47,8 @@ pub trait Driver: Send + Sync {
     fn reveal_developer_mode(&self, _dev: &Device) -> Result<(), String> { Err("Not supported for this device".into()) }
     /// Called when the bridge stops (after clearing devices).
     fn shutdown(&self) {}
+    /// Extra driver-specific diagnostics (e.g. raw helper output).
+    fn diagnostics(&self) -> Option<Value> { None }
 }
 
 pub fn tool(available: bool, version: Option<String>, detail: Option<&str>) -> Value {

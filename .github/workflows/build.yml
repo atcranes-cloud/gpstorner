@@ -107,6 +107,12 @@ jobs:
           grep -q '"ios-helper":{"available":true' info.json
           curl -fsS -H "$H" "http://127.0.0.1:7450/api/devices?refresh"
           echo '{"id":1,"op":"version"}' | "$GPSTORNER_HELPER_DIR/python/bin/python3" "$GPSTORNER_HELPER_DIR/gpstorner_ios_helper.py"
+          # real macOS usbmuxd must be reachable by the helper (no iPhone on CI → empty list, no error)
+          printf '{"id":1,"op":"list"}\n{"id":2,"op":"diag"}\n' | "$GPSTORNER_HELPER_DIR/python/bin/python3" "$GPSTORNER_HELPER_DIR/gpstorner_ios_helper.py" | tee helper-out.txt
+          grep '"id": 1' helper-out.txt | grep -q '"ok": true'
+          ! grep -q 'usbmuxError\|"note"' helper-out.txt
+          curl -fsS -H "$H" http://127.0.0.1:7450/api/diagnostics | tee diag.json | head -c 4000
+          grep -q '"ios-helper":{' diag.json
 
   # On a version tag (git tag v0.2.0 && git push --tags) publish the installers as a GitHub Release,
   # so they can be downloaded with one click from the repository's "Releases" page.

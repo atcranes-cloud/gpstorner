@@ -31,7 +31,7 @@ export const useBridge = create<BridgeState>()((set, get) => ({
       set({ client, info, status: 'connected' });
       await get().refresh();
       if (poll) clearInterval(poll);
-      poll = setInterval(() => void get().refresh(), 5000);
+      poll = setInterval(() => void get().refresh(), 2000);
     } catch (e) {
       set({ status: 'error', error: e instanceof Error ? e.message : String(e), client: null });
     }

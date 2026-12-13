@@ -65,7 +65,7 @@ export function DevicesPanel() {
     try { setDiag(await b.client.diagnostics()); setDiagState('idle'); }
     catch (e) { setDiagState('error'); setDiagError(e instanceof Error && /404|Not found/i.test(e.message) ? t('dev.diagUnavailable') : String(e instanceof Error ? e.message : e)); }
   };
-  const report = diag ? [`GPSTorner ${diag.version} · ${diag.platform} · devices: ${diag.devicesFound}`, ...diag.devices.map((d) => `- ${d.name} [${d.kind}] ${d.state}${d.detail ? ` – ${d.detail}` : ''}`), '', ...diag.checks.map((c) => `## ${c.label}\n$ ${c.command}\nexit ${c.exit}${c.missing ? ' (not found)' : ''}\n${c.stdout}${c.stderr ? `\n[stderr] ${c.stderr}` : ''}`), '', `PATH=${diag.path}`].join('\n') : '';
+  const report = diag ? [`GPSTorner ${diag.version} · ${diag.platform} · devices: ${diag.devicesFound}`, ...diag.devices.map((d) => `- ${d.name} [${d.kind}] ${d.state}${d.detail ? ` – ${d.detail}` : ''}`), '', ...diag.checks.map((c) => `## ${c.label}\n$ ${c.command}\nexit ${c.exit}${c.missing ? ' (not found)' : ''}\n${c.stdout}${c.stderr ? `\n[stderr] ${c.stderr}` : ''}`), '', ...Object.entries(diag.drivers ?? {}).map(([k, v]) => `## driver ${k}\n${JSON.stringify(v, null, 2)}`), '', `PATH=${diag.path}`].join('\n') : '';
   const copyReport = async () => { try { await navigator.clipboard.writeText(report); setDiagState('copied'); setTimeout(() => setDiagState('idle'), 1500); } catch { /* clipboard unavailable */ } };
 
   const effState = (d: BridgeDevice): DeviceState => {
