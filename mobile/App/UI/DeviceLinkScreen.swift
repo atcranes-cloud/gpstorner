@@ -9,6 +9,7 @@ struct DeviceLinkScreen: View {
     @Environment(SimulationController.self) private var sim
     @State private var importing = false
     @State private var vpnOK: Bool?
+    @State private var probing = false
     @State private var devModeConfirmed = UserDefaults.standard.bool(forKey: "devModeConfirmed")
     @State private var showAdvanced = false
 
@@ -50,7 +51,13 @@ struct DeviceLinkScreen: View {
                     step(done: vpnOK == true, title: vpnOK == nil ? "LocalDevVPN – neotestováno" : (vpnOK! ? "LocalDevVPN je připojená" : "LocalDevVPN není připojená"),
                          detail: "Bezplatná aplikace z App Store (v některých zemích, např. v Česku, nedostupná – pak zvolte WireGuard). Vytvoří místní VPN, přes kterou GPSTorner mluví s vlastním iPhonem (žádná data neodcházejí ven). Zapněte ji před připojením.")
                 }
-                Button("Otestovat spojení") { Task { vpnOK = await link.probeVPN() } }
+                Button {
+                    probing = true
+                    Task { vpnOK = await link.probeVPN(); probing = false }
+                } label: {
+                    HStack { Text(probing ? "Testuji… (až 20 s)" : "Otestovat spojení"); if probing { Spacer(); ProgressView() } }
+                }
+                .disabled(probing)
             } header: { Text("2. Místní VPN") }
 
             Section {

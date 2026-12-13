@@ -48,7 +48,7 @@ final class DeviceLinkManager {
     var vpn: LoopbackVPN = LoopbackVPN(rawValue: UserDefaults.standard.string(forKey: "loopbackVPN") ?? "") ?? .localDevVPN {
         didSet {
             UserDefaults.standard.set(vpn.rawValue, forKey: "loopbackVPN")
-            if vpn == .localDevVPN { WireGuardLoopback.stop() }
+            if vpn == .localDevVPN { WireGuardLoopback.stop() } else { _ = prepareLoopback() }
         }
     }
 
@@ -63,6 +63,9 @@ final class DeviceLinkManager {
 
     init() {
         state = store.hasPairingFile ? .idle : .notConfigured
+        // WireGuard: keep the em_proxy bridge running for the whole app lifetime, so the WireGuard app can
+        // complete its handshake whenever its tunnel is switched on (not only during a test).
+        if vpn == .wireGuard { _ = prepareLoopback() }
         if outputEnabled && store.hasPairingFile { Task { await connect() } }
     }
 
@@ -104,17 +107,27 @@ final class DeviceLinkManager {
         return err
     }
 
-    /// Quick check whether the loopback VPN routes to the device's lockdown port.
+    /// Checks whether the loopback VPN routes to the device's lockdown port. With WireGuard the first packets
+    /// trigger a handshake (WireGuard retries every 5 s), so keep trying for up to ~15 s.
     func probeVPN() async -> Bool {
         if let err = prepareLoopback() { note(err); return false }
-        if vpn == .wireGuard { try? await Task.sleep(for: .milliseconds(300)) }
-        return await withCheckedContinuation { cont in
+        let attempts = vpn == .wireGuard ? 5 : 1
+        for i in 1...attempts {
+            if await probeOnce() { return true }
+            if i < attempts { try? await Task.sleep(for: .seconds(1)) }
+        }
+        if vpn == .wireGuard { note("Tunel nepřenáší data. Je ve WireGuardu zapnutý tunel GPSTorner-WireGuard (ikona VPN u hodin)?") }
+        return false
+    }
+
+    private func probeOnce() async -> Bool {
+        await withCheckedContinuation { cont in
             let conn = NWConnection(host: NWEndpoint.Host(host), port: 62078, using: .tcp)
             let once = OnceFlag()
             conn.stateUpdateHandler = { s in
                 switch s {
                 case .ready: if once.fire() { conn.cancel(); cont.resume(returning: true) }
-                case .failed, .cancelled, .waiting: if once.fire() { conn.cancel(); cont.resume(returning: false) }
+                case .failed, .cancelled: if once.fire() { conn.cancel(); cont.resume(returning: false) }
                 default: break
                 }
             }
@@ -176,7 +189,7 @@ final class DeviceLinkManager {
 
     func disconnect() {
         reconnectTask?.cancel()
-        Task { await worker.disconnect(clearFirst: true); WireGuardLoopback.stop() }
+        Task { await worker.disconnect(clearFirst: true) }
         lastSentAt = nil
         if store.hasPairingFile { state = .idle }
     }
