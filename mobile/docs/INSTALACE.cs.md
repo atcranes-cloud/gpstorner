@@ -60,8 +60,9 @@ Nic se neplatí. Žádný jailbreak. Vaše Apple ID heslo zadáváte **jen do Xc
 ## Krok 7 – (volitelné) Párovací soubor pro změnu polohy iPhonu
 Párovací soubor je „klíč“, kterým se GPSTorner představí vlastnímu iPhonu jako důvěryhodný počítač. Vytvoří se jednou.
 1. Ve **Finderu** klikněte vlevo na iPhone › zaškrtněte **„Zobrazovat tento iPhone při připojení k Wi-Fi“** › **Použít**.
-2. Ve složce GPSTorner-Mobile › **scripts** dvakrát klikněte na **export-pairing-file.command**
-   (pokud macOS varuje: pravé tlačítko › Otevřít › Otevřít). Zadejte **heslo k Macu** (ne Apple ID).
+2. **Nastavení systému › Soukromí a zabezpečení › Plný přístup k disku** › zapněte **Terminál** (pak Terminál zavřete Cmd+Q a otevřete znovu).
+   V Terminálu napište `bash ` a přetáhněte do okna soubor **GPSTorner-Mobile › scripts › export-pairing-file.command**, Enter.
+   (Dvojklik macOS zablokuje hláškou „Apple could not verify…“ – skript nemá podpis Apple.) Zadejte **heslo k Macu** (ne Apple ID).
 3. Na Ploše vznikne **GPSTorner-parovani.mobiledevicepairing**. Pošlete ho přes **AirDrop** do iPhonu › **Uložit do Souborů**.
 4. Soubor z Plochy Macu smažte. Je tajný – nikomu ho neposílejte.
 

@@ -1,6 +1,7 @@
 #!/bin/bash
 # GPSTorner – vytvoří kopii párovacího záznamu iPhonu z tohoto Macu (pro funkci „Poloha iPhonu“).
-# Spuštění: dvakrát klikněte (případně pravé tlačítko › Otevřít). Mac se zeptá na VAŠE heslo k Macu
+# Spuštění: v Terminálu napište „bash “ a přetáhněte sem tento soubor (dvojklik macOS blokuje, skript nemá podpis Apple).
+# Terminál potřebuje Plný přístup k disku (Nastavení systému › Soukromí a zabezpečení). Mac se zeptá na VAŠE heslo k Macu
 # (ne Apple ID) – soubory párování jsou chráněné systémem. Nic se nikam neodesílá.
 set -e
 echo "GPSTorner – export párovacího souboru"
@@ -9,6 +10,13 @@ echo "1) iPhone musí být připojený kabelem, odemčený a musí tomuto Macu d
 echo "2) Ve Finderu u iPhonu zaškrtněte „Zobrazovat iPhone při připojení k Wi-Fi“ a klikněte Použít."
 echo
 read -r -p "Hotovo? Stiskněte Enter…" _
+if ! sudo ls /private/var/db/lockdown >/dev/null 2>&1; then
+  echo
+  echo "macOS nepustil Terminál do /private/var/db/lockdown (Operation not permitted)."
+  echo "Povolte to: Nastavení systému › Soukromí a zabezpečení › Plný přístup k disku › zapněte Terminál."
+  echo "Pak Terminál úplně zavřete (Cmd+Q), znovu otevřete a skript spusťte znovu. Potom můžete přístup zase vypnout."
+  exit 1
+fi
 FILES=$(sudo find /private/var/db/lockdown -maxdepth 1 -name '*.plist' ! -name 'SystemConfiguration.plist' -print0 | xargs -0 ls -t 2>/dev/null || true)
 if [ -z "$FILES" ]; then
   echo "Nenalezen žádný párovací záznam. Připojte iPhone, klepněte na iPhonu „Důvěřovat“ a zkuste to znovu."
