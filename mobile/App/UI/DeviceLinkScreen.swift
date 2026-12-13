@@ -1,0 +1,127 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import GPSTornerCore
+
+/// Setup and live status of the real system-location integration. Every step shows what is verified.
+struct DeviceLinkScreen: View {
+    @Environment(DeviceLinkManager.self) private var link
+    @Environment(RealLocationMonitor.self) private var real
+    @Environment(SimulationController.self) private var sim
+    @State private var importing = false
+    @State private var vpnOK: Bool?
+    @State private var devModeConfirmed = UserDefaults.standard.bool(forKey: "devModeConfirmed")
+    @State private var showAdvanced = false
+
+    var body: some View {
+        @Bindable var link = link
+        List {
+            Section {
+                Label {
+                    Text("Tato funkce mění polohu, kterou iOS hlásí všem aplikacím, přes vývojářskou službu Apple (tutéž, kterou používá Xcode). Je experimentální: úspěch se zobrazí jen tehdy, když ho potvrdí Core Location.")
+                        .font(.callout)
+                } icon: { Image(systemName: "flask.fill").foregroundStyle(.orange) }
+                if !DeviceLinkManager.isAvailableInBuild {
+                    Label("Tato sestava aplikace neobsahuje knihovnu idevice – funguje jen simulace v aplikaci.", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+                }
+            }
+
+            Section("1. Vývojářský režim") {
+                step(done: devModeConfirmed, title: "Vývojářský režim je zapnutý",
+                     detail: "Nastavení › Soukromí a zabezpečení › Vývojářský režim › Zapnout, restart iPhonu. Volba se objeví až po první instalaci z Xcode.")
+                Toggle("Potvrzuji, že je zapnutý", isOn: $devModeConfirmed).onChange(of: devModeConfirmed) { _, v in UserDefaults.standard.set(v, forKey: "devModeConfirmed") }
+            }
+
+            Section {
+                step(done: vpnOK == true, title: vpnOK == nil ? "LocalDevVPN – neotestováno" : (vpnOK! ? "LocalDevVPN je připojená" : "LocalDevVPN není připojená"),
+                     detail: "Bezplatná aplikace z App Store. Vytvoří místní VPN, přes kterou GPSTorner mluví s vlastním iPhonem (žádná data neodcházejí ven). Zapněte ji před připojením.")
+                Button("Otestovat spojení") { Task { vpnOK = await link.probeVPN() } }
+            } header: { Text("2. LocalDevVPN") }
+
+            Section {
+                step(done: link.store.hasPairingFile, title: link.store.hasPairingFile ? "Párovací soubor načten" : "Párovací soubor chybí",
+                     detail: link.store.fileSummary ?? "Vytvoří se jednou na Macu (viz instalační průvodce, krok 7) a přenese se do iPhonu přes AirDrop nebo Soubory. Je to tajný klíč – nikomu ho neposílejte.")
+                Button(link.store.hasPairingFile ? "Nahradit párovací soubor" : "Načíst párovací soubor") { importing = true }
+                if link.store.hasPairingFile {
+                    Button("Smazat párovací soubor", role: .destructive) { link.deletePairingFile() }
+                }
+            } header: { Text("3. Párovací soubor") }
+
+            Section {
+                step(done: link.ddi.isDownloaded, title: link.ddi.isDownloaded ? "Vývojářský obraz stažen" : "Vývojářský obraz se stáhne při prvním připojení",
+                     detail: "Apple Developer Disk Image (cca 20 MB). iPhone si jeho podpis ověří u Apple. Potřeba jen jednou, pak funguje i bez internetu do restartu iPhonu.")
+                if let p = link.ddiDownloadProgress { ProgressView(value: p) }
+            } header: { Text("4. Vývojářský obraz") }
+
+            Section {
+                Toggle(isOn: $link.outputEnabled) { Label("Měnit polohu iPhonu", systemImage: "location.circle.fill") }
+                    .disabled(!link.store.hasPairingFile || !DeviceLinkManager.isAvailableInBuild)
+                HStack {
+                    Text("Stav")
+                    Spacer()
+                    if case .connecting = link.state { ProgressView().padding(.trailing, 4) }
+                    Text(link.state.title).foregroundStyle(stateColor).multilineTextAlignment(.trailing)
+                }
+                if link.outputEnabled, link.state != .connected {
+                    Button("Připojit znovu") { Task { await link.connect() } }
+                }
+            } header: { Text("5. Připojení") }
+
+            Section {
+                LabeledContent("Simulovaná poloha", value: sim.simulatedPosition.map { Format.coordinate($0, digits: 5) } ?? "–")
+                LabeledContent("Core Location hlásí", value: real.point.map { Format.coordinate($0, digits: 5) } ?? (real.authorized ? "čekám…" : "bez oprávnění"))
+                LabeledContent("iOS označuje jako simulovanou", value: real.isSimulated.map { $0 ? "ano" : "ne" } ?? "–")
+                HStack { Image(systemName: sim.truth.symbol).foregroundStyle(sim.truth.color); Text(sim.truth.title).bold() }
+                if !real.authorized { Button("Povolit přístup k poloze") { real.requestPermission(); real.start() } }
+            } header: { Text("6. Ověření") } footer: {
+                Text("„Ověřeno“ znamená, že Core Location vrací simulované souřadnice (do 60 m) – tedy je vidí i ostatní aplikace.")
+            }
+
+            Section("Omezení (pravdivě)") {
+                bullet("Simulace v iOS trvá jen dokud GPSTorner drží spojení. Když iOS aplikaci uspí nebo ukončí, poloha se může vrátit na skutečnou – stav to ukáže při dalším otevření.")
+                bullet("Po restartu iPhonu je třeba GPSTorner znovu otevřít a připojit (vývojářský obraz se připojí znovu).")
+                bullet("Na mobilních datech: LocalDevVPN funguje i bez Wi-Fi, ale chování závisí na iOS a operátorovi – ověřte v sekci 6.")
+                bullet("Změna kódu iPhonu nebo „Resetovat polohu a soukromí“ párovací soubor zneplatní.")
+                bullet("Podpis aplikace z bezplatného Apple účtu platí 7 dní, pak je nutné ji z Macu znovu nainstalovat.")
+            }
+
+            Section {
+                DisclosureGroup("Pokročilé", isExpanded: $showAdvanced) {
+                    TextField("Adresa zařízení", text: $link.host).font(.body.monospaced()).textInputAutocapitalization(.never)
+                    Button("Smazat stažený vývojářský obraz", role: .destructive) { link.ddi.delete() }
+                }
+            }
+
+            if !link.log.isEmpty {
+                Section("Záznam") {
+                    ForEach(Array(link.log.suffix(40).enumerated()), id: \.offset) { _, l in Text(l).font(.caption.monospaced()) }
+                }
+            }
+        }
+        .navigationTitle("Poloha iPhonu")
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList, .xml, .data, UTType(filenameExtension: "mobiledevicepairing") ?? .data]) { r in
+            if case let .success(url) = r { link.importPairingFile(from: url) }
+        }
+        .task { real.start() }
+    }
+
+    private var stateColor: Color {
+        switch link.state {
+        case .connected: .green
+        case .failed: .red
+        case .connecting: .orange
+        default: .secondary
+        }
+    }
+
+    private func step(done: Bool, title: String, detail: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 3) { Text(title).font(.body.weight(.semibold)); Text(detail).font(.caption).foregroundStyle(.secondary) }
+        } icon: {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? .green : .secondary)
+        }
+    }
+
+    private func bullet(_ s: String) -> some View {
+        Label(s, systemImage: "exclamationmark.circle").font(.footnote)
+    }
+}

@@ -1,0 +1,273 @@
+import Foundation
+import Network
+import Observation
+import GPSTornerCore
+
+enum DeviceLinkState: Equatable {
+    case notConfigured
+    case idle
+    case connecting(String)
+    case connected
+    case failed(String)
+
+    var title: String {
+        switch self {
+        case .notConfigured: "Nenastaveno"
+        case .idle: "Připraveno, nepřipojeno"
+        case .connecting(let s): s
+        case .connected: "Připojeno k vývojářské službě"
+        case .failed(let m): "Chyba: \(m)"
+        }
+    }
+}
+
+/// Changes the iPhone's *system* location through Apple's developer location-simulation service
+/// (the same service Xcode uses), reached on-device via a loopback VPN (LocalDevVPN) and your own pairing record.
+/// Status: EXPERIMENTAL – GPSTorner only claims success when Core Location confirms it.
+@Observable
+@MainActor
+final class DeviceLinkManager {
+    private(set) var state: DeviceLinkState = .notConfigured
+    private(set) var lastSentAt: Date?
+    private(set) var log: [String] = []
+    private(set) var ddiDownloadProgress: Double?
+    /// The user switched "Změnit polohu iPhonu" on.
+    var outputEnabled: Bool = UserDefaults.standard.bool(forKey: "deviceOutputEnabled") {
+        didSet {
+            UserDefaults.standard.set(outputEnabled, forKey: "deviceOutputEnabled")
+            if outputEnabled { Task { await connect() } } else { disconnect() }
+        }
+    }
+
+    /// Host/port of the device's lockdown service as exposed by LocalDevVPN.
+    var host: String = UserDefaults.standard.string(forKey: "deviceHost") ?? "10.7.0.1" {
+        didSet { UserDefaults.standard.set(host, forKey: "deviceHost") }
+    }
+
+    let store = PairingStore()
+    let ddi = DDIStore()
+    private let worker = DeviceLinkWorker()
+    private var reconnectTask: Task<Void, Never>?
+
+    static var isAvailableInBuild: Bool { DeviceLinkWorker.isAvailable }
+
+    init() {
+        state = store.hasPairingFile ? .idle : .notConfigured
+        if outputEnabled && store.hasPairingFile { Task { await connect() } }
+    }
+
+    private func note(_ s: String) {
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+        log.append("\(f.string(from: .now))  \(s)")
+        if log.count > 200 { log.removeFirst(log.count - 200) }
+    }
+
+    // MARK: Pairing file
+
+    func importPairingFile(from url: URL) {
+        do {
+            try store.importFile(url)
+            note("Párovací soubor načten (\(store.fileSummary ?? "?")).")
+            state = .idle
+        } catch {
+            state = .failed(error.localizedDescription)
+            note("Párovací soubor odmítnut: \(error.localizedDescription)")
+        }
+    }
+
+    func deletePairingFile() {
+        disconnect()
+        store.delete()
+        outputEnabled = false
+        state = .notConfigured
+        note("Párovací soubor smazán.")
+    }
+
+    // MARK: Connection
+
+    /// Quick check whether LocalDevVPN routes to the device's lockdown port.
+    func probeVPN() async -> Bool {
+        await withCheckedContinuation { cont in
+            let conn = NWConnection(host: NWEndpoint.Host(host), port: 62078, using: .tcp)
+            let once = OnceFlag()
+            conn.stateUpdateHandler = { s in
+                switch s {
+                case .ready: if once.fire() { conn.cancel(); cont.resume(returning: true) }
+                case .failed, .cancelled, .waiting: if once.fire() { conn.cancel(); cont.resume(returning: false) }
+                default: break
+                }
+            }
+            conn.start(queue: .global())
+            DispatchQueue.global().asyncAfter(deadline: .now() + 3) { if once.fire() { conn.cancel(); cont.resume(returning: false) } }
+        }
+    }
+
+    func connect() async {
+        guard DeviceLinkWorker.isAvailable else { state = .failed("Tato sestava neobsahuje knihovnu idevice."); return }
+        guard let pairing = store.data else { state = .notConfigured; return }
+        if case .connecting = state { return }
+        state = .connecting("Kontroluji LocalDevVPN…")
+        guard await probeVPN() else {
+            state = .failed("LocalDevVPN není připojená (\(host):62078 nedostupné). Otevřete LocalDevVPN a zapněte ji.")
+            note("VPN sonda selhala.")
+            scheduleReconnect()
+            return
+        }
+        if !ddi.isDownloaded {
+            state = .connecting("Stahuji vývojářský obraz (jednorázově, cca 20 MB)…")
+            do {
+                try await ddi.download { p in Task { @MainActor in self.ddiDownloadProgress = p } }
+                ddiDownloadProgress = nil
+                note("Vývojářský obraz stažen.")
+            } catch {
+                ddiDownloadProgress = nil
+                state = .failed("Stažení vývojářského obrazu selhalo: \(error.localizedDescription)")
+                return
+            }
+        }
+        state = .connecting("Připojuji se k iPhonu…")
+        let host = self.host
+        let files = ddi.files
+        do {
+            let steps = try await worker.connect(host: host, pairing: pairing, ddi: files)
+            steps.forEach(note)
+            state = .connected
+            note("Připojeno. Čekám na ověření přes Core Location.")
+        } catch {
+            state = .failed(error.localizedDescription)
+            note("Připojení selhalo: \(error.localizedDescription)")
+            scheduleReconnect()
+        }
+    }
+
+    private func scheduleReconnect() {
+        reconnectTask?.cancel()
+        guard outputEnabled else { return }
+        reconnectTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard let self, !Task.isCancelled, self.outputEnabled else { return }
+            if case .failed = self.state { await self.connect() }
+        }
+    }
+
+    func disconnect() {
+        reconnectTask?.cancel()
+        Task { await worker.disconnect(clearFirst: true) }
+        lastSentAt = nil
+        if store.hasPairingFile { state = .idle }
+    }
+
+    func send(_ p: GeoPoint) {
+        guard outputEnabled, state == .connected else { return }
+        Task {
+            do {
+                try await worker.set(p)
+                self.lastSentAt = .now
+            } catch {
+                self.state = .failed(error.localizedDescription)
+                self.note("Odeslání selhalo: \(error.localizedDescription)")
+                self.scheduleReconnect()
+            }
+        }
+    }
+
+    /// Instant Reset on the device: tells iOS to stop simulating (real GPS returns).
+    func clear() {
+        lastSentAt = nil
+        guard state == .connected else { return }
+        Task {
+            do { try await worker.clear(); self.note("Simulovaná poloha v iOS zrušena.") }
+            catch { self.note("Zrušení selhalo: \(error.localizedDescription)") }
+        }
+    }
+}
+
+final class OnceFlag: @unchecked Sendable {
+    private var done = false
+    private let lock = NSLock()
+    func fire() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+}
+
+/// The pairing record is a secret (it lets a host talk to this iPhone). Stored only in the app container,
+/// file-protected, excluded from backups, never uploaded anywhere.
+final class PairingStore {
+    private var url: URL {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Pairing", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var u = dir
+        var rv = URLResourceValues(); rv.isExcludedFromBackup = true
+        try? u.setResourceValues(rv)
+        return dir.appendingPathComponent("pairing.plist")
+    }
+
+    var hasPairingFile: Bool { FileManager.default.fileExists(atPath: url.path) }
+    var data: Data? { try? Data(contentsOf: url) }
+
+    var fileSummary: String? {
+        guard let d = data, let pl = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] else { return nil }
+        let udid = (pl["UDID"] as? String).map { "UDID …" + $0.suffix(6) }
+        let host = (pl["HostID"] as? String).map { "Host …" + $0.suffix(6) }
+        return [udid, host].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    enum PairingError: LocalizedError {
+        case notPlist, missingKeys
+        var errorDescription: String? {
+            switch self {
+            case .notPlist: "Soubor není párovací záznam (plist)."
+            case .missingKeys: "V souboru chybí klíče HostID / HostCertificate / RootCertificate – není to párovací záznam iPhonu."
+            }
+        }
+    }
+
+    func importFile(_ src: URL) throws {
+        let scoped = src.startAccessingSecurityScopedResource()
+        defer { if scoped { src.stopAccessingSecurityScopedResource() } }
+        let d = try Data(contentsOf: src)
+        guard let pl = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] else { throw PairingError.notPlist }
+        guard pl["HostID"] != nil, pl["HostCertificate"] != nil || pl["DeviceCertificate"] != nil else { throw PairingError.missingKeys }
+        try d.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    func delete() { try? FileManager.default.removeItem(at: url) }
+}
+
+/// Apple's personalized Developer Disk Image (needed once so the developer services exist on the device).
+/// Downloaded from a public mirror; the device itself verifies Apple's signature (TSS) when mounting.
+final class DDIStore {
+    static let defaultBase = "https://github.com/doronz88/DeveloperDiskImage/raw/refs/heads/main/PersonalizedImages/Xcode_iOS_DDI_Personalized/"
+    static let names = ["Image.dmg", "Image.dmg.trustcache", "BuildManifest.plist"]
+
+    var base: String {
+        get { UserDefaults.standard.string(forKey: "ddiBase") ?? DDIStore.defaultBase }
+        set { UserDefaults.standard.set(newValue, forKey: "ddiBase") }
+    }
+
+    private var dir: URL {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("DDI", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    var files: DDIFiles { DDIFiles(image: dir.appendingPathComponent(DDIStore.names[0]), trustCache: dir.appendingPathComponent(DDIStore.names[1]), manifest: dir.appendingPathComponent(DDIStore.names[2])) }
+
+    var isDownloaded: Bool { DDIStore.names.allSatisfy { FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).path) } }
+
+    func delete() { DDIStore.names.forEach { try? FileManager.default.removeItem(at: dir.appendingPathComponent($0)) } }
+
+    func download(progress: @escaping @Sendable (Double) -> Void) async throws {
+        for (i, n) in DDIStore.names.enumerated() {
+            guard let u = URL(string: base + n) else { throw URLError(.badURL) }
+            let (tmp, resp) = try await URLSession.shared.download(from: u)
+            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let size = (try? FileManager.default.attributesOfItem(atPath: tmp.path)[.size] as? Int) ?? 0
+            guard size > 1000 else { throw URLError(.cannotDecodeContentData) }
+            let dst = dir.appendingPathComponent(n)
+            try? FileManager.default.removeItem(at: dst)
+            try FileManager.default.moveItem(at: tmp, to: dst)
+            progress(Double(i + 1) / Double(DDIStore.names.count))
+        }
+    }
+}
+
+struct DDIFiles: Sendable { var image: URL; var trustCache: URL; var manifest: URL }

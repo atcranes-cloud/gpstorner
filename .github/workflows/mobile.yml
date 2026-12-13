@@ -1,0 +1,124 @@
+# GPSTorner Mobile (iPhone) – separate from build.yml so the desktop pipeline is untouched.
+# Builds the idevice static library, generates the Xcode project, runs all tests on an iOS simulator,
+# builds an unsigned device build and packages the ready-to-open Xcode project as a ZIP.
+name: mobile
+on:
+  push:
+    paths: ['mobile/**', '.github/workflows/mobile.yml']
+  pull_request:
+    paths: ['mobile/**', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the ZIP as a GitHub pre-release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1); echo "Using $X"; sudo xcode-select -s "$X"; xcodebuild -version
+      - name: Swift tests of the simulation core
+        working-directory: mobile/GPSTornerCore
+        run: swift test
+
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1); echo "Using $X"; sudo xcode-select -s "$X"; xcodebuild -version
+          xcrun simctl list runtimes
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: 'aarch64-apple-ios,aarch64-apple-ios-sim' }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/idevice-target
+          key: idevice-${{ hashFiles('mobile/scripts/build-idevice.sh') }}
+      - name: Build idevice xcframework
+        env: { CARGO_TARGET_DIR: '${{ runner.temp }}/idevice-target' }
+        run: |
+          mobile/scripts/build-idevice.sh
+          ls -la mobile/Vendor/IDevice.xcframework/*/
+          grep -c "location_simulation_set\|image_mounter_mount_personalized\|core_device_proxy_create_tcp_adapter" mobile/Vendor/IDevice.xcframework/ios-arm64/Headers/idevice.h
+      - name: Check Developer Disk Image mirror is reachable
+        run: |
+          for f in Image.dmg Image.dmg.trustcache BuildManifest.plist; do
+            curl -fsSL -o "/tmp/$f" "https://github.com/doronz88/DeveloperDiskImage/raw/refs/heads/main/PersonalizedImages/Xcode_iOS_DDI_Personalized/$f"
+            ls -la "/tmp/$f"
+          done
+          /usr/libexec/PlistBuddy -c 'Print :ProductVersion' /tmp/BuildManifest.plist || true
+          /usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' /tmp/BuildManifest.plist || true
+      - name: Generate Xcode project
+        working-directory: mobile
+        run: brew install xcodegen && xcodegen generate
+      - name: Unit + app tests on iOS Simulator
+        working-directory: mobile
+        run: |
+          DEST=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];c=[(k,x['name'],x['udid']) for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']];print(sorted(c)[-1][2])")
+          echo "Simulator $DEST"
+          set -o pipefail
+          xcodebuild test -project GPSTornerMobile.xcodeproj -scheme GPSTornerMobile -destination "id=$DEST" CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/test.log | grep -E "error:|warning: .*GPSTorner|Test Case|Executed|TEST (SUCCEEDED|FAILED)" | head -400
+      - name: Device build (unsigned, arm64)
+        working-directory: mobile
+        run: |
+          set -o pipefail
+          xcodebuild build -project GPSTornerMobile.xcodeproj -scheme GPSTornerMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+      - name: Screenshots (simulator, light + dark)
+        working-directory: mobile
+        continue-on-error: true
+        run: |
+          DEST=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];c=[(k,x['name'],x['udid']) for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']];print(sorted(c)[-1][2])")
+          xcrun simctl boot "$DEST" || true
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -path '*Debug-iphonesimulator/GPSTornerMobile.app' -maxdepth 6 | head -1)
+          xcrun simctl install "$DEST" "$APP"
+          xcrun simctl location "$DEST" set 50.0875,14.4213 || true
+          xcrun simctl privacy "$DEST" grant location cz.gpstorner.mobile || true
+          mkdir -p ../shots
+          xcrun simctl ui "$DEST" appearance light; xcrun simctl launch "$DEST" cz.gpstorner.mobile; sleep 12
+          xcrun simctl io "$DEST" screenshot ../shots/map-light.png
+          xcrun simctl ui "$DEST" appearance dark; sleep 4
+          xcrun simctl io "$DEST" screenshot ../shots/map-dark.png
+      - name: Package ready-to-open Xcode project
+        run: |
+          mkdir -p out/GPSTorner-Mobile
+          rsync -a --exclude '.build' --exclude 'DerivedData' mobile/ out/GPSTorner-Mobile/
+          cp mobile/docs/INSTALACE.cs.md out/GPSTorner-Mobile/NAVOD-INSTALACE.md
+          cd out && zip -qry GPSTorner-Mobile.zip GPSTorner-Mobile && ls -la
+      - uses: actions/upload-artifact@v4
+        with: { name: GPSTorner-Mobile, path: out/GPSTorner-Mobile.zip }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: GPSTorner-Mobile-screenshots, path: shots/, if-no-files-found: ignore }
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: [core-tests, app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dl }
+      - name: Publish pre-release "mobile-latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete mobile-latest --yes --cleanup-tag || true
+          shopt -s nullglob
+          gh release create mobile-latest dl/GPSTorner-Mobile/GPSTorner-Mobile.zip dl/GPSTorner-Mobile-screenshots/*.png \
+            --target "${{ github.sha }}" --prerelease --title "GPSTorner Mobile (iPhone) – Xcode projekt" \
+            --notes "Kompletní Xcode projekt GPSTorner Mobile (sestaveno a otestováno na GitHub Actions, commit ${{ github.sha }}). Návod: NAVOD-INSTALACE.md v ZIPu."

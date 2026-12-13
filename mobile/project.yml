@@ -1,0 +1,129 @@
+# GPSTorner Mobile – XcodeGen spec. The ready-made GPSTornerMobile.xcodeproj is generated from this
+# (`brew install xcodegen && xcodegen`). Change GPSTORNER_BUNDLE_ID if Xcode says the identifier is taken.
+name: GPSTornerMobile
+options:
+  bundleIdPrefix: cz.gpstorner
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: cs
+settings:
+  base:
+    GPSTORNER_BUNDLE_ID: cz.gpstorner.mobile
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    TARGETED_DEVICE_FAMILY: "1"
+packages:
+  GPSTornerCore:
+    path: GPSTornerCore
+targets:
+  GPSTornerMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Shared
+    dependencies:
+      - package: GPSTornerCore
+      - target: GPSTornerWidgets
+      - framework: Vendor/IDevice.xcframework
+        embed: false
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: libresolv.tbd
+    entitlements:
+      path: App/GPSTornerMobile.entitlements
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: GPSTorner
+        CFBundleDevelopmentRegion: cs
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSupportsIndirectInputEvents: true
+        ITSAppUsesNonExemptEncryption: false
+        GPSTornerAppGroup: group.$(GPSTORNER_BUNDLE_ID)
+        NSSupportsLiveActivities: true
+        NSLocationWhenInUseUsageDescription: GPSTorner zobrazuje vaši skutečnou polohu a ověřuje, zda iOS skutečně hlásí simulovanou polohu. Poloha nikdy neopouští iPhone.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Volitelné – umožní GPSTorneru zůstat aktivní na pozadí, aby simulace polohy iPhonu neskončila při zamčení displeje. Poloha nikdy neopouští iPhone.
+        NSLocalNetworkUsageDescription: GPSTorner se přes LocalDevVPN připojuje k vývojářské službě vlastního iPhonu.
+        UIBackgroundModes: [location]
+        CFBundleURLTypes:
+          - CFBundleURLName: cz.gpstorner.mobile
+            CFBundleURLSchemes: [gpstorner]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPX
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [gpx]
+              public.mime-type: [application/gpx+xml]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: GPX
+            LSItemContentTypes: [com.topografix.gpx]
+            CFBundleTypeRole: Viewer
+        LSSupportsOpeningDocumentsInPlace: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GPSTORNER_BUNDLE_ID)
+        PRODUCT_NAME: GPSTornerMobile
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: NO
+        OTHER_LDFLAGS: ["$(inherited)", "-ObjC"]
+        DEAD_CODE_STRIPPING: YES
+  GPSTornerWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Shared
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: Widget/GPSTornerWidgets.entitlements
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: GPSTorner
+        GPSTornerAppGroup: group.$(GPSTORNER_BUNDLE_ID)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GPSTORNER_BUNDLE_ID).widgets
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: ""
+        SKIP_INSTALL: YES
+  GPSTornerMobileTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [AppTests]
+    dependencies:
+      - target: GPSTornerMobile
+      - package: GPSTornerCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GPSTORNER_BUNDLE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/GPSTornerMobile.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GPSTornerMobile
+        BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  GPSTornerMobile:
+    build:
+      targets:
+        GPSTornerMobile: all
+        GPSTornerWidgets: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [GPSTornerMobileTests]
+    archive:
+      config: Release
