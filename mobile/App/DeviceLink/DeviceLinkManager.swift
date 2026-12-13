@@ -108,7 +108,7 @@ final class DeviceLinkManager {
     func probeVPN() async -> Bool {
         if let err = prepareLoopback() { note(err); return false }
         if vpn == .wireGuard { try? await Task.sleep(for: .milliseconds(300)) }
-        await withCheckedContinuation { cont in
+        return await withCheckedContinuation { cont in
             let conn = NWConnection(host: NWEndpoint.Host(host), port: 62078, using: .tcp)
             let once = OnceFlag()
             conn.stateUpdateHandler = { s in
