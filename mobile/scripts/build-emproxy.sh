@@ -21,9 +21,11 @@ cargo build --lib --release --target aarch64-apple-ios --target-dir "$TARGET_DIR
 cargo build --lib --release --target aarch64-apple-ios-sim --target-dir "$TARGET_DIR"
 
 HDR="$WORK/gpstorner-headers"
-rm -rf "$HDR" && mkdir -p "$HDR"
+# Headers go into an EMProxy/ subfolder: Xcode copies every xcframework's headers into the same include/ dir,
+# so a top-level module.modulemap would clash with IDevice's. Clang finds include/EMProxy/module.modulemap by name.
+rm -rf "$HDR" && mkdir -p "$HDR/EMProxy"
 # Hand-written header for the four functions GPSTorner uses (matches src/lib.rs at $REV).
-cat > "$HDR/em_proxy.h" <<'H'
+cat > "$HDR/EMProxy/em_proxy.h" <<'H'
 #pragma once
 int set_server_privatekey(const char *privatekey);
 int set_client_publickey(const char *publickey);
@@ -31,7 +33,7 @@ int start_emotional_damage(const char *bind_addr);
 void stop_emotional_damage(void);
 int test_emotional_damage(int timeout);
 H
-cat > "$HDR/module.modulemap" <<'MAP'
+cat > "$HDR/EMProxy/module.modulemap" <<'MAP'
 module EMProxy {
   header "em_proxy.h"
   link "em_proxy"
