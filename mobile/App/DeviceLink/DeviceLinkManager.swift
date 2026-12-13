@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Network
 import Observation
 import GPSTornerCore
@@ -66,6 +67,9 @@ final class DeviceLinkManager {
         // WireGuard: keep the em_proxy bridge running for the whole app lifetime, so the WireGuard app can
         // complete its handshake whenever its tunnel is switched on (not only during a test).
         if vpn == .wireGuard { _ = prepareLoopback() }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.appBecameActive() }
+        }
         if outputEnabled && store.hasPairingFile { Task { await connect() } }
     }
 
@@ -98,6 +102,12 @@ final class DeviceLinkManager {
 
     // MARK: Connection
 
+    /// Back in the foreground: iOS may have torn down em_proxy's socket while we were suspended.
+    private func appBecameActive() {
+        guard vpn == .wireGuard, WireGuardLoopback.isAvailableInBuild else { return }
+        if let err = WireGuardLoopback.restart() { note(err) } else { note("WireGuard most znovu spuštěn (návrat do aplikace).") }
+    }
+
     /// With WireGuard, the em_proxy listener must run inside GPSTorner before the tunnel can carry anything.
     private func prepareLoopback() -> String? {
         guard vpn == .wireGuard else { return nil }
@@ -111,7 +121,8 @@ final class DeviceLinkManager {
     /// trigger a handshake (WireGuard retries every 5 s), so keep trying for up to ~15 s.
     func probeVPN() async -> Bool {
         if let err = prepareLoopback() { note(err); return false }
-        let attempts = vpn == .wireGuard ? 5 : 1
+        // After a bridge restart WireGuard needs up to ~15 s to notice and redo its handshake.
+        let attempts = vpn == .wireGuard ? 7 : 1
         for i in 1...attempts {
             if await probeOnce() { return true }
             if i < attempts { try? await Task.sleep(for: .seconds(1)) }

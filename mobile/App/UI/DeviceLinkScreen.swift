@@ -55,7 +55,7 @@ struct DeviceLinkScreen: View {
                     probing = true
                     Task { vpnOK = await link.probeVPN(); probing = false }
                 } label: {
-                    HStack { Text(probing ? "Testuji… (až 20 s)" : "Otestovat spojení"); if probing { Spacer(); ProgressView() } }
+                    HStack { Text(probing ? "Testuji… (až 30 s)" : "Otestovat spojení"); if probing { Spacer(); ProgressView() } }
                 }
                 .disabled(probing)
             } header: { Text("2. Místní VPN") }

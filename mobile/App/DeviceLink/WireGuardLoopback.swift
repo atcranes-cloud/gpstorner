@@ -57,6 +57,14 @@ enum WireGuardLoopback {
         running = false
     }
 
+    /// em_proxy's worker thread exits silently when iOS suspends the app and reclaims its UDP socket, while its
+    /// handle still says "running". So after every return to the foreground we stop and start it again.
+    @discardableResult
+    static func restart() -> String? {
+        stop()
+        return start()
+    }
+
     static var isRunning: Bool { lock.lock(); defer { lock.unlock() }; return running }
 
     /// The ready-made tunnel for the WireGuard app (bundled in the app as GPSTorner-WireGuard.conf).
