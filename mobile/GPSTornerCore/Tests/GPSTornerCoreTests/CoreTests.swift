@@ -23,7 +23,7 @@ final class GeoTests: XCTestCase {
 
     func testMeasuredPath() {
         let path = MeasuredPath([prague, brno])
-        XCTAssertEqual(path.at(0).point, prague)
+        XCTAssertEqual(Geo.distance(path.at(0).point, prague), 0, accuracy: 0.01)
         XCTAssertEqual(Geo.distance(path.at(path.length).point, brno), 0, accuracy: 1)
         XCTAssertEqual(Geo.distance(path.at(path.length / 2).point, Geo.interpolateGreatCircle(prague, brno, 0.5)), 0, accuracy: 50)
     }

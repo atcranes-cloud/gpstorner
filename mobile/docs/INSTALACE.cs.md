@@ -1,1 +1,109 @@
-# Návod – viz README (doplňuje se)
+# GPSTorner Mobile – instalace na iPhone krok za krokem
+
+Pro: **iPhone 16 Plus (iOS 27)** a **MacBook Air M4**. Čas: cca 45–60 minut poprvé (většinu zabere stahování Xcode).
+Nic se neplatí. Žádný jailbreak. Vaše Apple ID heslo zadáváte **jen do Xcode / Apple**, GPSTorner ho nikdy nechce.
+
+> **Na rovinu předem:** Apple nedovoluje žádné aplikaci (ani z App Store) měnit polohu celého iPhonu.
+> GPSTorner proto umí dvě věci a vždy jasně ukazuje, která z nich právě běží:
+> 1. **Simulace v aplikaci** – funguje hned, všude, bez počítače. Mění se jen mapa v GPSTorner.
+> 2. **Poloha iPhonu (experimentální)** – po jednorázovém nastavení (krok 8) mění polohu, kterou vidí všechny aplikace,
+>    přes oficiální vývojářskou službu Apple. Úspěch se ukáže zeleně **jen tehdy, když ho potvrdí iOS sám**.
+
+---
+
+## Co budete potřebovat
+- MacBook (máte), iPhone (máte), **kabel USB-C ↔ USB-C**.
+- Apple ID (to, kterým se přihlašujete do iCloudu, stačí – žádný placený účet).
+- Soubor **GPSTorner-Mobile.zip** (z chatu nebo z GitHubu).
+
+## Krok 1 – Nainstalujte Xcode (jen poprvé)
+1. Na Macu otevřete **App Store**, vyhledejte **Xcode** a klikněte **Získat / Instalovat** (cca 10–15 GB).
+2. Spusťte Xcode. Pokud se zeptá na doinstalování součástí („Platforms“), zaškrtněte **iOS** a potvrďte.
+3. Musí to být Xcode, který podporuje **iOS 27** (nejnovější z App Store). Starší Xcode iPhone s iOS 27 nenainstaluje.
+
+*Xcode je oficiální bezplatný nástroj Apple pro tvorbu aplikací. Potřebujete ho, protože aplikaci mimo App Store lze do iPhonu dostat jen takto.*
+
+## Krok 2 – Přihlaste se v Xcode svým Apple ID
+1. V horní liště: **Xcode › Settings… (Nastavení) › Accounts**.
+2. Vlevo dole **+** › **Apple ID** › přihlaste se (včetně dvoufázového kódu – ten jde jen Apple).
+3. Objeví se tým **„Vaše jméno (Personal Team)“**. Okno zavřete.
+
+## Krok 3 – Otevřete projekt
+1. Dvakrát klikněte na **GPSTorner-Mobile.zip** – vznikne složka **GPSTorner-Mobile**.
+2. Ve složce dvakrát klikněte na **GPSTornerMobile.xcodeproj**. Otevře se Xcode.
+3. Pokud se zeptá „Trust and Open?“ (důvěřovat), klikněte **Trust and Open**.
+
+## Krok 4 – Nastavte podpis (2 místa)
+1. Vlevo nahoře klikněte na modrou ikonu **GPSTornerMobile** (projekt).
+2. Uprostřed v seznamu **TARGETS** vyberte **GPSTornerMobile** › záložka **Signing & Capabilities**.
+3. **Team:** vyberte **Vaše jméno (Personal Team)**.
+4. Totéž udělejte pro target **GPSTornerWidgets**.
+5. Pokud se objeví chyba *„bundle identifier … is not available“*:
+   záložka **Build Settings** › vpravo nahoře vyhledejte `GPSTORNER_BUNDLE_ID` › změňte `cz.gpstorner.mobile`
+   na něco svého, např. `cz.torner.gpstorner` (jen malá písmena, tečky). Změna platí pro aplikaci i widget.
+6. Pokud se objeví chyba u **App Groups**: u obou targetů klikněte na křížek u „App Groups“. Aplikace funguje dál,
+   jen widget na ploše pak neukazuje živý stav (Live Activity a Dynamic Island fungují i tak).
+
+## Krok 5 – Připojte iPhone a zapněte Vývojářský režim
+1. Připojte iPhone kabelem a odemkněte ho. Na iPhonu klepněte **Důvěřovat** a zadejte kód iPhonu.
+2. V Xcode nahoře uprostřed klikněte na výběr zařízení a zvolte **váš iPhone**.
+3. Na iPhonu: **Nastavení › Soukromí a zabezpečení › Vývojářský režim** › zapnout › **Restartovat** › po restartu **Zapnout**.
+   *(Pokud volba chybí, nejdřív proveďte krok 6 – objeví se po prvním pokusu o instalaci.)*
+
+## Krok 6 – Nainstalujte aplikaci
+1. V Xcode klikněte na **▶ (Run)** vlevo nahoře, nebo stiskněte ⌘R. První sestavení trvá 1–3 minuty.
+2. Pokud iPhone napíše **„Nedůvěryhodný vývojář“**: **Nastavení › Obecné › Správa VPN a zařízení** › vaše Apple ID › **Důvěřovat**.
+3. Spusťte GPSTorner na iPhonu. Povolte polohu („Při používání“).
+
+✅ Teď funguje vše „v aplikaci“: mapa, hledání, Move Here, všechny režimy, trasy, joystick, oblíbená místa, historie, GPX, widget, Dynamic Island.
+
+## Krok 7 – (volitelné) Párovací soubor pro změnu polohy iPhonu
+Párovací soubor je „klíč“, kterým se GPSTorner představí vlastnímu iPhonu jako důvěryhodný počítač. Vytvoří se jednou.
+1. Ve **Finderu** klikněte vlevo na iPhone › zaškrtněte **„Zobrazovat tento iPhone při připojení k Wi-Fi“** › **Použít**.
+2. Ve složce GPSTorner-Mobile › **scripts** dvakrát klikněte na **export-pairing-file.command**
+   (pokud macOS varuje: pravé tlačítko › Otevřít › Otevřít). Zadejte **heslo k Macu** (ne Apple ID).
+3. Na Ploše vznikne **GPSTorner-parovani.mobiledevicepairing**. Pošlete ho přes **AirDrop** do iPhonu › **Uložit do Souborů**.
+4. Soubor z Plochy Macu smažte. Je tajný – nikomu ho neposílejte.
+
+## Krok 8 – (volitelné) Zapnutí „Poloha iPhonu“
+1. Na iPhonu nainstalujte z **App Store** bezplatnou aplikaci **LocalDevVPN** a zapněte v ní VPN (povolit přidání VPN).
+2. V GPSTorner: **Nastavení › Poloha iPhonu (systémová)**:
+   - potvrďte Vývojářský režim,
+   - **Otestovat spojení** (musí být zeleně „LocalDevVPN je připojená“),
+   - **Načíst párovací soubor** › vyberte soubor ze Souborů,
+   - zapněte **Měnit polohu iPhonu**. Poprvé se stáhne vývojářský obraz Apple (~20 MB).
+3. Na mapě zvolte místo › **Přesunout sem**. Odznak nahoře ukáže:
+   - 🟠 **Jen v aplikaci** – poloha iPhonu se nemění,
+   - 🟡 **Odesláno do iOS – ověřuji**,
+   - 🟢 **Poloha iPhonu změněna – ověřeno** (to hlásí přímo iOS; teprve teď to vidí i ostatní aplikace).
+4. **Reset polohy** vrátí iPhonu skutečnou GPS okamžitě.
+
+Mac pak už **nepotřebujete** – ani USB, ani stejnou Wi-Fi. Viz omezení níže.
+
+## Krok 9 – Obnova podpisu (důležité)
+- S **bezplatným** Apple ID platí podpis aplikace **7 dní**. Pak se GPSTorner nespustí (data zůstanou).
+- Obnova: připojte iPhone k Macu, otevřete projekt v Xcode, klikněte **▶ Run**. Trvá cca 1 minutu.
+- S placeným Apple Developer Programem (99 USD/rok) platí podpis 1 rok. Není nutný.
+- Bezplatný účet: max. 3 vlastní aplikace v iPhonu najednou a max. 10 nových identifikátorů za 7 dní.
+
+## Omezení, která nelze obejít (pravdivě)
+| Situace | Simulace v aplikaci | Poloha iPhonu (experimentální) |
+|---|---|---|
+| Zamčený displej | běží (počítá se z času) | běží, pokud je zapnutý „Běh na pozadí“; iOS může aplikaci přesto uspat |
+| Přepnutí do jiné aplikace | ✔ | ✔ dokud iOS GPSTorner neukončí |
+| Mobilní data | ✔ | LocalDevVPN funguje i bez Wi-Fi, ale závisí na iOS – ověřuje odznak |
+| Bez internetu | ✔ (mapa jen z mezipaměti) | ✔ po prvním stažení vývojářského obrazu |
+| Restart iPhonu | ✔ (stav se nezachová) | ✖ nutné otevřít GPSTorner a připojit znovu |
+| Odpojený Mac | ✔ | ✔ (Mac je potřeba jen pro instalaci, podpis a párovací soubor) |
+| Ukončení GPSTorner (odswipnutí) | ✖ | ✖ iOS vrátí skutečnou polohu |
+
+## Řešení problémů
+| Hláška | Co udělat |
+|---|---|
+| „Untrusted Developer“ | Nastavení › Obecné › Správa VPN a zařízení › Důvěřovat |
+| „Developer Mode disabled“ | Krok 5.3 |
+| „Unable to install … iOS 27“ | Aktualizujte Xcode z App Store |
+| „The app could not be verified“ po týdnu | Krok 9 (obnova podpisu) |
+| LocalDevVPN není připojená | Otevřete LocalDevVPN, zapněte, vraťte se do GPSTorner |
+| „párovací soubor neplatí“ | Po změně kódu iPhonu nebo resetu důvěry zopakujte krok 7 |
+| Odznak zůstává žlutý | iOS polohu nepotvrdil – nic se nezměnilo. Zkuste Reset polohy a znovu připojit; pošlete mi Záznam z obrazovky Poloha iPhonu |

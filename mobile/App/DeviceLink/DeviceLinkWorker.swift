@@ -73,7 +73,7 @@ actor DeviceLinkWorker {
         // 1. Pairing record → TCP provider to the device's lockdownd (through LocalDevVPN's loopback).
         var pf: OpaquePointer?
         try pairing.withUnsafeBytes { raw in
-            try check(idevice_pairing_file_from_bytes(raw.bindMemory(to: UInt8.self).baseAddress, raw.count, &pf), "Načtení párovacího souboru")
+            try check(idevice_pairing_file_from_bytes(raw.bindMemory(to: UInt8.self).baseAddress, UInt(raw.count), &pf), "Načtení párovacího souboru")
         }
         var addr = sockaddr_in()
         addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
@@ -148,7 +148,7 @@ actor DeviceLinkWorker {
         var sig: UnsafeMutablePointer<UInt8>?
         var len: Int = 0
         if let e = image_mounter_lookup_image(im, "Personalized", &sig, &len) { idevice_error_free(e); return false }
-        if let s = sig { idevice_data_free(s, len) }
+        if let s = sig { idevice_data_free(s, UInt(len)) }
         return len > 0
     }
 

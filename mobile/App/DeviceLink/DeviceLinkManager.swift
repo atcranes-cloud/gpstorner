@@ -215,7 +215,7 @@ final class PairingStore {
         var errorDescription: String? {
             switch self {
             case .notPlist: "Soubor není párovací záznam (plist)."
-            case .missingKeys: "V souboru chybí klíče HostID / HostCertificate / RootCertificate – není to párovací záznam iPhonu."
+            case .missingKeys: "V souboru chybí některý z klíčů HostID, SystemBUID, certifikáty nebo WiFiMACAddress – není to párovací záznam iPhonu (lockdown)."
             }
         }
     }
@@ -225,7 +225,8 @@ final class PairingStore {
         defer { if scoped { src.stopAccessingSecurityScopedResource() } }
         let d = try Data(contentsOf: src)
         guard let pl = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] else { throw PairingError.notPlist }
-        guard pl["HostID"] != nil, pl["HostCertificate"] != nil || pl["DeviceCertificate"] != nil else { throw PairingError.missingKeys }
+        let required = ["HostID", "SystemBUID", "HostCertificate", "HostPrivateKey", "DeviceCertificate", "RootCertificate", "RootPrivateKey", "WiFiMACAddress"]
+        guard required.allSatisfy({ pl[$0] != nil }) else { throw PairingError.missingKeys }
         try d.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
