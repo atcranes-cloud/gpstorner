@@ -13,13 +13,17 @@ on:
         description: 'Publish the ZIP as a GitHub pre-release'
         type: boolean
         default: false
+      runner:
+        description: 'macOS runner label (e.g. macos-latest, macos-26, macos-15-intel)'
+        type: string
+        default: macos-latest
 
 permissions:
   contents: read
 
 jobs:
   core-tests:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Select newest Xcode
@@ -30,7 +34,7 @@ jobs:
         run: swift test
 
   app:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
