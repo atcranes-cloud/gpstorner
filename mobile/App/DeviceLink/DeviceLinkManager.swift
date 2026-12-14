@@ -56,6 +56,7 @@ final class DeviceLinkManager {
     var vpnName: String { vpn == .wireGuard ? "WireGuard" : "LocalDevVPN" }
 
     let store = PairingStore()
+    let onDevicePairing = OnDevicePairing()
     let ddi = DDIStore()
     private let worker = DeviceLinkWorker()
     private var reconnectTask: Task<Void, Never>?
@@ -64,6 +65,14 @@ final class DeviceLinkManager {
 
     init() {
         state = store.hasPairingFile ? .idle : .notConfigured
+        onDevicePairing.onPaired = { [weak self] data in
+            guard let self else { return }
+            do {
+                try self.store.saveRemotePairing(data)
+                self.note("Spárováno přímo v iPhonu (RemotePairing).")
+                if case .notConfigured = self.state { self.state = .idle }
+            } catch { self.note("Uložení párování selhalo: \(error.localizedDescription)") }
+        }
         // WireGuard: keep the em_proxy bridge running for the whole app lifetime, so the WireGuard app can
         // complete its handshake whenever its tunnel is switched on (not only during a test).
         if vpn == .wireGuard { _ = prepareLoopback() }
@@ -149,7 +158,9 @@ final class DeviceLinkManager {
 
     func connect() async {
         guard DeviceLinkWorker.isAvailable else { state = .failed("Tato sestava neobsahuje knihovnu idevice."); return }
-        guard let pairing = store.data else { state = .notConfigured; return }
+        let rp = store.rpData
+        let pairing = store.data
+        guard rp != nil || pairing != nil else { state = .notConfigured; return }
         if case .connecting = state { return }
         state = .connecting("Kontroluji \(vpnName)…")
         if let err = prepareLoopback() { state = .failed(err); return }
@@ -177,7 +188,16 @@ final class DeviceLinkManager {
         let host = self.host
         let files = ddi.files
         do {
-            let steps = try await worker.connect(host: host, pairing: pairing, ddi: files)
+            let steps: [String]
+            if let rp {
+                state = .connecting("Hledám port RemotePairing…")
+                let port = await RemotePairingPort.discover()
+                note("RemotePairing port \(port.port) (\(port.source)).")
+                state = .connecting("Připojuji se k iPhonu (RemotePairing)…")
+                steps = try await worker.connectRemotePairing(host: host, port: port.port, rpPairing: rp, ddi: files)
+            } else {
+                steps = try await worker.connect(host: host, pairing: pairing!, ddi: files)
+            }
             steps.forEach(note)
             state = .connected
             note("Připojeno. Čekám na ověření přes Core Location.")
@@ -248,10 +268,23 @@ final class PairingStore {
         return dir.appendingPathComponent("pairing.plist")
     }
 
-    var hasPairingFile: Bool { FileManager.default.fileExists(atPath: url.path) }
+    private var rpURL: URL { url.deletingLastPathComponent().appendingPathComponent("rppairing.plist") }
+
+    /// Classic lockdown pairing record (from a Mac / iloader export) – works on older iOS.
+    var hasLockdownFile: Bool { FileManager.default.fileExists(atPath: url.path) }
+    /// RemotePairing record created on the iPhone itself (iOS 27 "Pair with GPSTorner") – preferred.
+    var hasRemotePairing: Bool { FileManager.default.fileExists(atPath: rpURL.path) }
+    var hasPairingFile: Bool { hasLockdownFile || hasRemotePairing }
     var data: Data? { try? Data(contentsOf: url) }
+    var rpData: Data? { try? Data(contentsOf: rpURL) }
+
+    func saveRemotePairing(_ d: Data) throws {
+        _ = url // creates the folder and excludes it from backup
+        try d.write(to: rpURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
 
     var fileSummary: String? {
+        if hasRemotePairing { return "Spárováno přímo v iPhonu (RemotePairing)" + (hasLockdownFile ? " + starý soubor z Macu" : "") }
         guard let d = data, let pl = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] else { return nil }
         let udid = (pl["UDID"] as? String).map { "UDID …" + $0.suffix(6) }
         let host = (pl["HostID"] as? String).map { "Host …" + $0.suffix(6) }
@@ -274,11 +307,15 @@ final class PairingStore {
         let d = try Data(contentsOf: src)
         guard let pl = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] else { throw PairingError.notPlist }
         let required = ["HostID", "SystemBUID", "HostCertificate", "HostPrivateKey", "DeviceCertificate", "RootCertificate", "RootPrivateKey", "WiFiMACAddress"]
-        guard required.allSatisfy({ pl[$0] != nil }) else { throw PairingError.missingKeys }
+        guard required.allSatisfy({ pl[$0] != nil }) else {
+            // Not a lockdown record – maybe an RPPairing record (e.g. from another tool).
+            if DeviceLinkWorker.isValidRemotePairing(d) { try saveRemotePairing(d); return }
+            throw PairingError.missingKeys
+        }
         try d.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    func delete() { try? FileManager.default.removeItem(at: url) }
+    func delete() { try? FileManager.default.removeItem(at: url); try? FileManager.default.removeItem(at: rpURL) }
 }
 
 /// Apple's personalized Developer Disk Image (needed once so the developer services exist on the device).

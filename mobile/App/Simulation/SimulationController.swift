@@ -326,8 +326,10 @@ final class SimulationController {
     }
 
     /// Keep running in the background only when it matters: a developer-service simulation is active.
-    private func applyBackgroundPolicy() {
-        let wants = engine != nil && (deviceLink?.outputEnabled ?? false) && (settings?.backgroundKeepAlive ?? false)
+    func applyBackgroundPolicy() {
+        // Also while the iPhone is being paired: the user is in Settings and GPSTorner must stay awake to answer.
+        let pairing = deviceLink?.onDevicePairing.phase.isRunning ?? false
+        let wants = pairing || (engine != nil && (deviceLink?.outputEnabled ?? false) && (settings?.backgroundKeepAlive ?? false))
         realLocation?.setBackgroundKeepAlive(wants)
     }
 

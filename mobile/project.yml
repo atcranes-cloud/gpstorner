@@ -54,6 +54,7 @@ targets:
         NSLocationWhenInUseUsageDescription: GPSTorner zobrazuje vaši skutečnou polohu a ověřuje, zda iOS skutečně hlásí simulovanou polohu. Poloha nikdy neopouští iPhone.
         NSLocationAlwaysAndWhenInUseUsageDescription: Volitelné – umožní GPSTorneru zůstat aktivní na pozadí, aby simulace polohy iPhonu neskončila při zamčení displeje. Poloha nikdy neopouští iPhone.
         NSLocalNetworkUsageDescription: GPSTorner se přes místní VPN (LocalDevVPN nebo WireGuard) připojuje k vývojářské službě vlastního iPhonu.
+        NSBonjourServices: [_remotepairing._tcp, _remotepairing-pairable-host._tcp]
         UIBackgroundModes: [location]
         CFBundleURLTypes:
           - CFBundleURLName: cz.gpstorner.mobile

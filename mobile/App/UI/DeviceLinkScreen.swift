@@ -61,13 +61,39 @@ struct DeviceLinkScreen: View {
             } header: { Text("2. Místní VPN") }
 
             Section {
-                step(done: link.store.hasPairingFile, title: link.store.hasPairingFile ? "Párovací soubor načten" : "Párovací soubor chybí",
-                     detail: link.store.fileSummary ?? "Vytvoří se jednou na Macu (viz instalační průvodce, krok 7) a přenese se do iPhonu přes AirDrop nebo Soubory. Je to tajný klíč – nikomu ho neposílejte.")
-                Button(link.store.hasPairingFile ? "Nahradit párovací soubor" : "Načíst párovací soubor") { importing = true }
-                if link.store.hasPairingFile {
-                    Button("Smazat párovací soubor", role: .destructive) { link.deletePairingFile() }
+                step(done: link.store.hasRemotePairing,
+                     title: link.store.hasRemotePairing ? "Spárováno přímo v iPhonu" : "Spárovat přímo v iPhonu (iOS 27, bez počítače)",
+                     detail: "Doporučeno. Klepněte níže, pak otevřete Nastavení › Soukromí a zabezpečení › Vývojářský režim a klepněte na „Spárovat s GPSTorner“ (Pair with GPSTorner). GPSTorner mezitím běží na pozadí. Klíč zůstává jen v GPSTorneru.")
+                switch link.onDevicePairing.phase {
+                case .idle, .success:
+                    Button(link.store.hasRemotePairing ? "Spárovat znovu" : "Spárovat přímo v iPhonu") {
+                        real.setBackgroundKeepAlive(true)
+                        link.onDevicePairing.start()
+                    }
+                case .waiting:
+                    HStack { ProgressView(); Text("Čekám… Otevřete Nastavení › Soukromí a zabezpečení › Vývojářský režim › Spárovat s GPSTorner").font(.callout) }
+                    Button("Zrušit", role: .cancel) { link.onDevicePairing.cancel() }
+                case .pairing:
+                    HStack { ProgressView(); Text("Párování probíhá – potvrďte na iPhonu, pokud se zeptá.").font(.callout) }
+                case .failed(let m):
+                    Label(m, systemImage: "xmark.octagon.fill").foregroundStyle(.red).font(.footnote)
+                    Button("Zkusit znovu") { real.setBackgroundKeepAlive(true); link.onDevicePairing.start() }
                 }
-            } header: { Text("3. Párovací soubor") }
+                if case .success(let name) = link.onDevicePairing.phase {
+                    Label("Spárováno s \(name).", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                }
+                DisclosureGroup("Starší způsob: párovací soubor z Macu / iloaderu") {
+                    Text(link.store.hasLockdownFile ? "Soubor načten. Na iOS 27 ho iPhone přes síť odmítá („Broken pipe“) – použijte párování výše." : "Pro iOS 26 a starší. Na iOS 27 nefunguje.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button(link.store.hasLockdownFile ? "Nahradit párovací soubor" : "Načíst párovací soubor") { importing = true }
+                }
+                if link.store.hasPairingFile {
+                    Button("Smazat párování", role: .destructive) { link.deletePairingFile() }
+                }
+            } header: { Text("3. Párování") }
+            .onChange(of: link.onDevicePairing.phase) { _, p in
+                if !p.isRunning { sim.applyBackgroundPolicy() }
+            }
 
             Section {
                 step(done: link.ddi.isDownloaded, title: link.ddi.isDownloaded ? "Vývojářský obraz stažen" : "Vývojářský obraz se stáhne při prvním připojení",
