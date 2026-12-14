@@ -83,7 +83,11 @@ jobs:
 
   # Real-macOS check of the one-click "iPhone without Xcode" helper install (no iPhone attached on CI).
   ios-helper:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]   # Apple silicon + Intel Mac
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
