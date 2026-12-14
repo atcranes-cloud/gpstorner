@@ -43,7 +43,17 @@ export function startRouteFromSaved(r: Pick<SavedRoute, 'geometry' | 'waypoints'
 
 export async function resetLocation(): Promise<void> {
   const app = useApp.getState();
-  const report = await engine.reset();
+  // iPhone without Xcode: the first clear may need to reopen the developer channel (up to ~1 min)
+  const report = await engine.reset(120_000);
+  // also clear every device the Bridge still has on a simulated location (e.g. after an app reload)
+  const client = useBridge.getState().client;
+  if (client) {
+    try {
+      const r = await client.stopAll(120_000);
+      for (const x of r.results.filter((y) => !y.ok)) report.results.push({ id: `bridge:${x.id}`, label: x.id, ok: false, error: x.error ?? 'error' });
+      report.ok = report.ok && r.ok;
+    } catch { /* bridge offline – the per-device results above still apply */ }
+  }
   app.addHistory({ kind: 'reset', label: 'Reset Location', lat: 0, lng: 0, target: envLabel() });
   // verify device state after clearing
   await useBridge.getState().refresh();

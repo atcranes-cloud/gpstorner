@@ -38,14 +38,14 @@ export class BridgeClient {
   info() { return this.req<BridgeInfo>('/api/info'); }
   devices() { return this.req<{ devices: BridgeDevice[] }>('/api/devices').then((r) => r.devices); }
   setLocation(id: string, lat: number, lng: number) { return this.req<{ ok: true; verified: boolean }>(`/api/devices/${encodeURIComponent(id)}/location`, { method: 'POST', body: JSON.stringify({ lat, lng }), signal: AbortSignal.timeout(200_000) }); }
-  stopAll() { return this.req<{ ok: boolean; results: { id: string; ok: boolean; error?: string }[] }>('/api/stop-all', { method: 'POST', signal: AbortSignal.timeout(5000) }); }
+  stopAll(timeoutMs = 5000) { return this.req<{ ok: boolean; results: { id: string; ok: boolean; error?: string }[] }>('/api/stop-all', { method: 'POST', signal: AbortSignal.timeout(timeoutMs) }); }
   diagnostics() { return this.req<BridgeDiagnostics>('/api/diagnostics', { signal: AbortSignal.timeout(120_000) }); }
   /** Ask the bridge to open one of a fixed set of pages (App Store Xcode, Android tools, docs). */
   open(target: 'xcode' | 'platform-tools' | 'docs') { return this.req<{ ok: boolean; url: string }>('/api/open', { method: 'POST', body: JSON.stringify({ target }) }); }
   iosHelper() { return this.req<IosHelperStatus>('/api/ios-helper'); }
   installIosHelper() { return this.req<{ started: boolean; status: IosHelperStatus }>('/api/ios-helper/install', { method: 'POST' }); }
   revealDeveloperMode(id: string) { return this.req<{ ok: true }>(`/api/devices/${encodeURIComponent(id)}/reveal-developer-mode`, { method: 'POST', signal: AbortSignal.timeout(60_000) }); }
-  clearLocation(id: string) { return this.req<{ ok: true }>(`/api/devices/${encodeURIComponent(id)}/location`, { method: 'DELETE' }); }
+  clearLocation(id: string) { return this.req<{ ok: true }>(`/api/devices/${encodeURIComponent(id)}/location`, { method: 'DELETE', signal: AbortSignal.timeout(120_000) }); }
 }
 
 /** Engine sink that forwards fixes to one device through the Bridge. */

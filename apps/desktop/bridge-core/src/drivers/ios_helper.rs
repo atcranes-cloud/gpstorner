@@ -93,7 +93,13 @@ impl Inner {
                     return if v["ok"] == true { Ok(v) } else { Err(v["error"].as_str().unwrap_or("iPhone helper error").to_string()) };
                 }
                 Ok(_) => continue,
-                Err(RecvTimeoutError::Timeout) => { let _ = p.child.kill(); *guard = None; return Err("iPhone did not answer in time (helper restarted) – check cable and unlock the iPhone".into()); }
+                Err(RecvTimeoutError::Timeout) => {
+                    // A slow device list must never kill the helper: that would drop the open
+                    // simulation channels and leave the iPhone stuck on the simulated location.
+                    if req["op"] == "list" { return Err("iPhone helper is busy – try again in a moment".into()); }
+                    let _ = p.child.kill(); *guard = None;
+                    return Err("iPhone did not answer in time (helper restarted) – check cable and unlock the iPhone".into());
+                }
                 Err(RecvTimeoutError::Disconnected) => { *guard = None; return Err(format!("iPhone helper stopped – try again. {}", log_tail(400).trim())); }
             }
         }

@@ -94,7 +94,12 @@ class Session:
     async def close(self, clear=True):
         try:
             if clear and self.sim is not None:
-                await self.sim.clear()
+                # "stopLocationSimulation" is fire-and-forget (no reply). Closing the channel right
+                # after it can drop the message, leaving the iPhone on the simulated spot. Send it
+                # twice with pauses so iOS surely processes it before the channel goes away.
+                for _ in range(2):
+                    await self.sim.clear()
+                    await asyncio.sleep(0.8)
         finally:
             if self.stack is not None:
                 try:
@@ -123,18 +128,21 @@ async def list_devices():
         entry = {"udid": dev.serial, "connection": "usb" if dev.connection_type == "USB" else "network",
                  "name": "iPhone", "model": "", "version": "", "state": "connected", "detail": None}
         try:
-            lockdown = await create_using_usbmux(serial=dev.serial, autopair=False, connection_type=dev.connection_type)
+            lockdown = await asyncio.wait_for(
+                create_using_usbmux(serial=dev.serial, autopair=False, connection_type=dev.connection_type), 10)
             try:
                 info = lockdown.short_info
                 entry.update(name=info.get("DeviceName") or "iPhone", model=lockdown.display_name or info.get("ProductType") or "",
                              version=info.get("ProductVersion") or "")
                 if not lockdown.paired:
                     entry.update(state="permission-required", detail="Unlock the iPhone and tap “Trust This Computer”.")
-                elif lockdown.has_developer_mode and not await lockdown.get_developer_mode_status():
+                elif lockdown.has_developer_mode and not await asyncio.wait_for(lockdown.get_developer_mode_status(), 10):
                     entry.update(state="permission-required",
                                  detail="Turn on Developer Mode: Settings → Privacy & Security → Developer Mode → On, restart, confirm.")
             finally:
                 await lockdown.close()
+        except asyncio.TimeoutError:
+            entry.update(state="permission-required", detail="iPhone is not answering – unlock it and keep the cable connected.")
         except Exception as e:  # not trusted yet, locked, …
             traceback.print_exc(file=sys.stderr)
             code, msg = classify(e)
