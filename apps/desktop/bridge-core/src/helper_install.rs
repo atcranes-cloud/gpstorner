@@ -102,8 +102,20 @@ fn install_inner() -> Result<(), String> {
     }
     set_step("Installing pymobiledevice3 (open source, GPL-3.0)…");
     let py = python_path();
-    let pip = run(&py.to_string_lossy(), &["-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location", "--upgrade", "pymobiledevice3"], long);
-    if pip.code != 0 { return fail(format!("Installing pymobiledevice3 failed: {}", crate::exec::tail(&pip, 400))); }
+    // Ready-made packages only (no compiling): newer releases of some libraries (e.g. cryptography)
+    // no longer ship builds for Intel Macs, so pip must pick the newest version that has one.
+    let base = ["-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location", "--upgrade"];
+    let mut args: Vec<&str> = base.to_vec();
+    args.extend(["--only-binary=:all:", "pymobiledevice3"]);
+    let mut pip = run(&py.to_string_lossy(), &args, long);
+    if pip.code != 0 {
+        // fall back to letting pip build what it must (needs compilers; last resort)
+        let mut args: Vec<&str> = base.to_vec();
+        args.extend(["--prefer-binary", "pymobiledevice3"]);
+        let second = run(&py.to_string_lossy(), &args, long);
+        if second.code != 0 { pip.stderr = format!("{}\n--- retry ---\n{}", pip.stderr, second.stderr); } else { pip = second; }
+    }
+    if pip.code != 0 { return fail(format!("Installing pymobiledevice3 failed: {}", crate::exec::tail(&pip, 600))); }
     std::fs::write(script_path(), HELPER_SCRIPT).map_err(|e| e.to_string())?;
     set_step("Checking…");
     let check = run(&py.to_string_lossy(), &["-c", "import importlib.metadata as m, pymobiledevice3.services.dvt.instruments.location_simulation; print(m.version('pymobiledevice3'))"], Duration::from_secs(120));
