@@ -14,6 +14,8 @@ rm -rf "$WORK"
 git clone --filter=blob:none https://github.com/jkcoxson/idevice.git "$WORK"
 git -C "$WORK" checkout --quiet "$REV"
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+# On an Intel Mac the iOS Simulator runs x86_64 – add that slice there (Apple Silicon only needs arm64).
+SIM_X86=""; if [ "$(uname -m)" = "x86_64" ]; then SIM_X86=1; rustup target add x86_64-apple-ios; fi
 
 cd "$WORK/ffi"
 FEATURES="full,ring"
@@ -22,6 +24,15 @@ BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)" \
   cargo build --release --target aarch64-apple-ios --no-default-features --features "$FEATURES"
 BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphonesimulator --show-sdk-path)" \
   cargo build --release --target aarch64-apple-ios-sim --no-default-features --features "$FEATURES"
+if [ -n "$SIM_X86" ]; then
+  BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+    cargo build --release --target x86_64-apple-ios --no-default-features --features "$FEATURES"
+fi
+SIM_LIB="$TARGET_DIR/aarch64-apple-ios-sim/release/libidevice_ffi.a"
+if [ -n "$SIM_X86" ]; then
+  mkdir -p "$WORK/sim-fat"; SIM_LIB="$WORK/sim-fat/libidevice_ffi.a"
+  lipo -create "$TARGET_DIR/aarch64-apple-ios-sim/release/libidevice_ffi.a" "$TARGET_DIR/x86_64-apple-ios/release/libidevice_ffi.a" -output "$SIM_LIB"
+fi
 
 HDR="$WORK/gpstorner-headers"
 rm -rf "$HDR" && mkdir -p "$HDR"
@@ -37,7 +48,7 @@ MAP
 rm -rf "$OUT"
 xcodebuild -create-xcframework \
   -library "$TARGET_DIR/aarch64-apple-ios/release/libidevice_ffi.a" -headers "$HDR" \
-  -library "$TARGET_DIR/aarch64-apple-ios-sim/release/libidevice_ffi.a" -headers "$HDR" \
+  -library "$SIM_LIB" -headers "$HDR" \
   -output "$OUT"
 cp "$WORK/LICENSE.txt" "$HERE/Vendor/IDEVICE-LICENSE.txt"
 echo "$REV" > "$HERE/Vendor/IDEVICE-REVISION.txt"

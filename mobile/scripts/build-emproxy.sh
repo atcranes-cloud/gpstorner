@@ -14,11 +14,19 @@ rm -rf "$WORK"
 git clone --filter=blob:none https://github.com/jkcoxson/em_proxy.git "$WORK"
 git -C "$WORK" checkout --quiet "$REV"
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+# On an Intel Mac the iOS Simulator runs x86_64 – add that slice there (Apple Silicon only needs arm64).
+SIM_X86=""; if [ "$(uname -m)" = "x86_64" ]; then SIM_X86=1; rustup target add x86_64-apple-ios; fi
 
 cd "$WORK"
 export IPHONEOS_DEPLOYMENT_TARGET=18.0
 cargo build --lib --release --target aarch64-apple-ios --target-dir "$TARGET_DIR"
 cargo build --lib --release --target aarch64-apple-ios-sim --target-dir "$TARGET_DIR"
+SIM_LIB="$TARGET_DIR/aarch64-apple-ios-sim/release/libem_proxy.a"
+if [ -n "$SIM_X86" ]; then
+  cargo build --lib --release --target x86_64-apple-ios --target-dir "$TARGET_DIR"
+  mkdir -p "$WORK/sim-fat"; SIM_LIB="$WORK/sim-fat/libem_proxy.a"
+  lipo -create "$TARGET_DIR/aarch64-apple-ios-sim/release/libem_proxy.a" "$TARGET_DIR/x86_64-apple-ios/release/libem_proxy.a" -output "$SIM_LIB"
+fi
 
 HDR="$WORK/gpstorner-headers"
 # Headers go into an EMProxy/ subfolder: Xcode copies every xcframework's headers into the same include/ dir,
@@ -44,7 +52,7 @@ MAP
 rm -rf "$OUT"
 xcodebuild -create-xcframework \
   -library "$TARGET_DIR/aarch64-apple-ios/release/libem_proxy.a" -headers "$HDR" \
-  -library "$TARGET_DIR/aarch64-apple-ios-sim/release/libem_proxy.a" -headers "$HDR" \
+  -library "$SIM_LIB" -headers "$HDR" \
   -output "$OUT"
 cp "$WORK/LICENSE" "$HERE/Vendor/EMPROXY-LICENSE.txt"
 echo "$REV" > "$HERE/Vendor/EMPROXY-REVISION.txt"

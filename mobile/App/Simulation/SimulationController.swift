@@ -97,6 +97,12 @@ final class SimulationController {
 
     func attach(realLocation: RealLocationMonitor, deviceLink: DeviceLinkManager, settings: AppSettings, context: ModelContext) {
         self.realLocation = realLocation; self.deviceLink = deviceLink; self.settings = settings; self.context = context
+        // Closing GPSTorner from the app switcher: end the Live Activity / Dynamic Island and mark the widget inactive.
+        // (iOS only tells a running app; a suspended one is caught by the short stale dates instead.)
+        NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.appWillTerminate() }
+        }
+        if engine == nil { writeSnapshot(force: true) }
         if settings.showRealLocation { realLocation.start() }
     }
 
@@ -307,6 +313,17 @@ final class SimulationController {
         let s = sample
         return .init(modeTitle: mode.title, modeSymbol: mode.symbol, status: placeName ?? s?.status ?? "", speedKmh: (s?.speed ?? 0) * 3.6,
                      travelledM: s?.travelled ?? 0, lat: s?.position.lat ?? 0, lng: s?.position.lng ?? 0, progress: s?.progress, output: truth.liveCode)
+    }
+
+    private func appWillTerminate() {
+        deviceLink?.clear()
+        liveActivity.end()
+        LiveActivityManager.endAll()
+        SharedSnapshot(active: false, modeTitle: "Neaktivní", modeSymbol: "location.slash", output: "app", lat: nil, lng: nil,
+                       placeName: nil, startedAt: nil, updatedAt: .now).save()
+        WidgetCenter.shared.reloadAllTimelines()
+        // Give ActivityKit a moment to deliver the end before the process goes away.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
     }
 
     private func writeSnapshot(force: Bool) {

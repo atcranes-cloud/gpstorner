@@ -30,3 +30,13 @@ struct SharedSnapshot: Codable, Equatable {
         SharedSnapshot.defaults?.set(d, forKey: "snapshot")
     }
 }
+
+extension SharedSnapshot {
+    /// The running app rewrites the snapshot every 30 s; older than this means GPSTorner is closed or suspended.
+    static let maxAge: TimeInterval = 120
+
+    func expiredIfOld(now: Date = .now) -> SharedSnapshot {
+        guard active, now.timeIntervalSince(updatedAt) > SharedSnapshot.maxAge else { return self }
+        var s = self; s.active = false; s.output = "app"; return s
+    }
+}

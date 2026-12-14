@@ -51,7 +51,7 @@ jobs:
             ~/.cargo/git
             ${{ runner.temp }}/idevice-target
             ${{ runner.temp }}/emproxy-target
-          key: idevice-${{ hashFiles('mobile/scripts/build-idevice.sh', 'mobile/scripts/build-emproxy.sh') }}
+          key: idevice-${{ runner.arch }}-${{ hashFiles('mobile/scripts/build-idevice.sh', 'mobile/scripts/build-emproxy.sh') }}
       - name: Build idevice xcframework
         env: { CARGO_TARGET_DIR: '${{ runner.temp }}/idevice-target' }
         run: |

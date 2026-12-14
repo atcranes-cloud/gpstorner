@@ -23,7 +23,15 @@ struct StatusProvider: TimelineProvider {
     }
     func getSnapshot(in context: Context, completion: @escaping (StatusEntry) -> Void) { completion(StatusEntry(date: .now, snapshot: SharedSnapshot.load())) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<StatusEntry>) -> Void) {
-        completion(Timeline(entries: [StatusEntry(date: .now, snapshot: SharedSnapshot.load())], policy: .after(.now.addingTimeInterval(15 * 60))))
+        let snap = SharedSnapshot.load()
+        var entries = [StatusEntry(date: .now, snapshot: snap.expiredIfOld())]
+        // A running app rewrites the snapshot every 30 s. If that stops (app closed or suspended), show "not active".
+        if snap.active {
+            let expiry = max(snap.updatedAt.addingTimeInterval(SharedSnapshot.maxAge), .now.addingTimeInterval(1))
+            var off = snap; off.active = false; off.output = "app"
+            entries.append(StatusEntry(date: expiry, snapshot: off))
+        }
+        completion(Timeline(entries: entries, policy: .after(.now.addingTimeInterval(15 * 60))))
     }
 }
 
@@ -105,7 +113,7 @@ struct GPSTornerLiveActivity: Widget {
                     Text("\(Int(context.state.speedKmh)) km/h").font(.headline.monospacedDigit())
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.status).font(.caption).lineLimit(1)
+                    Text(context.isStale ? "GPSTorner neběží" : context.state.status).font(.caption).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -150,7 +158,11 @@ struct LockScreenView: View {
                 Spacer()
                 Text(context.attributes.startedAt, style: .timer).font(.headline.monospacedDigit())
             }
-            Text(context.state.status).font(.subheadline).lineLimit(1)
+            if context.isStale {
+                Label("GPSTorner neběží – aplikace byla ukončena nebo uspána. Otevřete ji.", systemImage: "pause.circle").font(.subheadline)
+            } else {
+                Text(context.state.status).font(.subheadline).lineLimit(1)
+            }
             HStack {
                 Text("\(Int(context.state.speedKmh)) km/h")
                 Text("·")

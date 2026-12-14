@@ -6,6 +6,21 @@ import Foundation
 final class LiveActivityManager {
     private var activity: Activity<GPSTornerActivityAttributes>?
     private var lastState: GPSTornerActivityAttributes.ContentState?
+    private var lastPush = Date.distantPast
+    /// Short stale window: if GPSTorner is killed or suspended, iOS greys the activity out within a minute.
+    private static let staleAfter: TimeInterval = 45
+
+    init() {
+        // Leftovers from a previous run that was killed (iOS does not tell a suspended app it is being closed).
+        LiveActivityManager.endAll()
+    }
+
+    /// Ends every GPSTorner Live Activity, including ones from earlier runs.
+    nonisolated static func endAll() {
+        for a in Activity<GPSTornerActivityAttributes>.activities {
+            Task { await a.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
 
     var isSupported: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
@@ -15,17 +30,20 @@ final class LiveActivityManager {
         end()
         do {
             activity = try Activity.request(attributes: GPSTornerActivityAttributes(startedAt: startedAt),
-                                            content: .init(state: state, staleDate: Date().addingTimeInterval(120)), pushType: nil)
+                                            content: .init(state: state, staleDate: Date().addingTimeInterval(Self.staleAfter)), pushType: nil)
             lastState = state
+            lastPush = .now
         } catch {
             activity = nil
         }
     }
 
     func update(_ state: GPSTornerActivityAttributes.ContentState) {
-        guard let a = activity, state != lastState else { return }
+        // Re-send an unchanged state every 20 s so the stale date keeps moving while the app is alive.
+        guard let a = activity, state != lastState || Date().timeIntervalSince(lastPush) > 20 else { return }
         lastState = state
-        Task { await a.update(.init(state: state, staleDate: Date().addingTimeInterval(120))) }
+        lastPush = .now
+        Task { await a.update(.init(state: state, staleDate: Date().addingTimeInterval(Self.staleAfter))) }
     }
 
     func end() {
