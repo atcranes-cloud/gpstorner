@@ -335,42 +335,54 @@ final class PairingStore {
     func delete() { try? FileManager.default.removeItem(at: url); try? FileManager.default.removeItem(at: rpURL) }
 }
 
-/// Apple's personalized Developer Disk Image (needed once so the developer services exist on the device).
-/// Downloaded from a public mirror; the device itself verifies Apple's signature (TSS) when mounting.
+/// Apple's Developer Disk Image (needed once so the developer services exist on the device).
+/// iOS 26.4+ (incl. iOS 27) uses the new *cryptex* DDI; older versions the classic personalized image.
+/// Downloaded from a public mirror; the device itself verifies Apple's signature (TSS) when installing.
 final class DDIStore {
-    static let defaultBase = "https://github.com/doronz88/DeveloperDiskImage/raw/refs/heads/main/PersonalizedImages/Xcode_iOS_DDI_Personalized/"
-    static let names = ["Image.dmg", "Image.dmg.trustcache", "BuildManifest.plist"]
+    static let mirror = "https://github.com/doronz88/DeveloperDiskImage/raw/refs/heads/main/PersonalizedImages/"
+    static let personalizedNames = ["Image.dmg", "Image.dmg.trustcache", "BuildManifest.plist"]
+    static let cryptexNames = ["BuildManifest.plist", "Image.dmg", "Image.dmg.trustcache", "Image.dmg.cryptex_info", "Image.dmg.root_hash"]
 
-    var base: String {
-        get { UserDefaults.standard.string(forKey: "ddiBase") ?? DDIStore.defaultBase }
-        set { UserDefaults.standard.set(newValue, forKey: "ddiBase") }
+    /// Same rule as Apple's tooling: cryptex DDI from iOS 26.4 on.
+    static var usesCryptex: Bool {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return v.majorVersion > 26 || (v.majorVersion == 26 && v.minorVersion >= 4)
     }
 
+    var cryptex: Bool { DDIStore.usesCryptex }
+    private var names: [String] { cryptex ? DDIStore.cryptexNames : DDIStore.personalizedNames }
+    private var base: String { DDIStore.mirror + (cryptex ? "Xcode_iOS_DDI_Cryptex/" : "Xcode_iOS_DDI_Personalized/") }
+
     private var dir: URL {
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("DDI", isDirectory: true)
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(cryptex ? "DDI-Cryptex" : "DDI", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }
 
-    var files: DDIFiles { DDIFiles(image: dir.appendingPathComponent(DDIStore.names[0]), trustCache: dir.appendingPathComponent(DDIStore.names[1]), manifest: dir.appendingPathComponent(DDIStore.names[2])) }
+    var files: DDIFiles {
+        DDIFiles(image: dir.appendingPathComponent("Image.dmg"), trustCache: dir.appendingPathComponent("Image.dmg.trustcache"),
+                 manifest: dir.appendingPathComponent("BuildManifest.plist"), directory: dir, cryptex: cryptex)
+    }
 
-    var isDownloaded: Bool { DDIStore.names.allSatisfy { FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).path) } }
+    var isDownloaded: Bool { names.allSatisfy { FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).path) } }
 
-    func delete() { DDIStore.names.forEach { try? FileManager.default.removeItem(at: dir.appendingPathComponent($0)) } }
+    func delete() { names.forEach { try? FileManager.default.removeItem(at: dir.appendingPathComponent($0)) } }
 
     func download(progress: @escaping @Sendable (Double) -> Void) async throws {
-        for (i, n) in DDIStore.names.enumerated() {
+        let names = self.names, base = self.base, dir = self.dir
+        for (i, n) in names.enumerated() {
             guard let u = URL(string: base + n) else { throw URLError(.badURL) }
             let (tmp, resp) = try await URLSession.shared.download(from: u)
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             let size = (try? FileManager.default.attributesOfItem(atPath: tmp.path)[.size] as? Int) ?? 0
-            guard size > 1000 else { throw URLError(.cannotDecodeContentData) }
+            guard size > 16 else { throw URLError(.cannotDecodeContentData) }
             let dst = dir.appendingPathComponent(n)
             try? FileManager.default.removeItem(at: dst)
             try FileManager.default.moveItem(at: tmp, to: dst)
-            progress(Double(i + 1) / Double(DDIStore.names.count))
+            progress(Double(i + 1) / Double(names.count))
         }
     }
 }
 
-struct DDIFiles: Sendable { var image: URL; var trustCache: URL; var manifest: URL }
+struct DDIFiles: Sendable { var image: URL; var trustCache: URL; var manifest: URL; var directory: URL; var cryptex: Bool }

@@ -72,6 +72,10 @@ jobs:
           done
           /usr/libexec/PlistBuddy -c 'Print :ProductVersion' /tmp/BuildManifest.plist || true
           /usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' /tmp/BuildManifest.plist || true
+          for f in BuildManifest.plist Image.dmg Image.dmg.trustcache Image.dmg.cryptex_info Image.dmg.root_hash; do
+            curl -fsSL -o "/tmp/cx-$f" "https://github.com/doronz88/DeveloperDiskImage/raw/refs/heads/main/PersonalizedImages/Xcode_iOS_DDI_Cryptex/$f"
+            ls -la "/tmp/cx-$f"
+          done
       - name: Generate Xcode project
         working-directory: mobile
         run: brew install xcodegen && xcodegen generate
