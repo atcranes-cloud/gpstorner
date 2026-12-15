@@ -133,18 +133,28 @@ final class DeviceLinkManager {
     func probeVPN() async -> Bool {
         if let err = prepareLoopback() { note(err); return false }
         // After a bridge restart WireGuard needs up to ~15 s to notice and redo its handshake.
+        // iOS 27 + RemotePairing: the service that matters is RemotePairing, not classic lockdown (62078).
+        var ports: [UInt16] = [62078]
+        if store.hasRemotePairing {
+            let rp = await RemotePairingPort.discover()
+            ports.insert(rp.port, at: 0)
+        }
         let attempts = vpn == .wireGuard ? 7 : 1
         for i in 1...attempts {
-            if await probeOnce() { return true }
+            for p in ports where await probeOnce(port: p) {
+                note("Spojení přes tunel funguje (\(host):\(p)).")
+                return true
+            }
             if i < attempts { try? await Task.sleep(for: .seconds(1)) }
         }
-        if vpn == .wireGuard { note("Tunel nepřenáší data. Je ve WireGuardu zapnutý tunel GPSTorner-WireGuard (ikona VPN u hodin)?") }
+        note("Tunel nepřenáší data na \(host) (porty \(ports.map(String.init).joined(separator: ", "))). " +
+             (vpn == .wireGuard ? "Je ve WireGuardu zapnutý tunel GPSTorner-WireGuard? Je GPSTorneru povolená Místní síť?" : "Je zapnutá LocalDevVPN?"))
         return false
     }
 
-    private func probeOnce() async -> Bool {
+    private func probeOnce(port: UInt16) async -> Bool {
         await withCheckedContinuation { cont in
-            let conn = NWConnection(host: NWEndpoint.Host(host), port: 62078, using: .tcp)
+            let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port) ?? 62078, using: .tcp)
             let once = OnceFlag()
             conn.stateUpdateHandler = { s in
                 switch s {
@@ -166,7 +176,12 @@ final class DeviceLinkManager {
         if case .connecting = state { return }
         state = .connecting("Kontroluji \(vpnName)…")
         if let err = prepareLoopback() { state = .failed(err); return }
-        guard await probeVPN() else {
+        let probed = await probeVPN()
+        if !probed && rp != nil {
+            // With RemotePairing try the real tunnel anyway – its error says more than the probe.
+            note("Sonda neprošla, zkouším přesto tunel RemotePairing.")
+        }
+        guard probed || rp != nil else {
             state = .failed(vpn == .wireGuard
                 ? "WireGuard tunel nepřenáší data (\(host):62078 nedostupné). V aplikaci WireGuard zapněte tunel „GPSTorner“ a zkuste znovu."
                 : "LocalDevVPN není připojená (\(host):62078 nedostupné). Otevřete LocalDevVPN a zapněte ji.")
