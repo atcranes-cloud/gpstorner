@@ -9,12 +9,24 @@ enum LoopbackVPN: String, CaseIterable, Identifiable {
     case localDevVPN
     /// The official WireGuard app + em_proxy running inside GPSTorner (works only while GPSTorner runs).
     case wireGuard
+    /// Karing (free, App Store incl. CZ) or another proxy app with a native "loopback address" 10.7.0.1
+    /// (Clash Mi, sing-box, Shadowrocket…). Nothing runs inside GPSTorner and, unlike WireGuard, the tunnel
+    /// does not switch itself off when the iPhone has no network – needed for the mobile-data trick.
+    case karing
 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .localDevVPN: "LocalDevVPN / StosVPN"
+        case .localDevVPN: "LocalDevVPN"
         case .wireGuard: "WireGuard"
+        case .karing: "Karing"
+        }
+    }
+    var name: String {
+        switch self {
+        case .localDevVPN: "LocalDevVPN"
+        case .wireGuard: "WireGuard"
+        case .karing: "Karing (loopback)"
         }
     }
 }

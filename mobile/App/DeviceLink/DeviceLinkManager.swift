@@ -56,11 +56,22 @@ final class DeviceLinkManager {
     var vpn: LoopbackVPN = LoopbackVPN(rawValue: UserDefaults.standard.string(forKey: "loopbackVPN") ?? "") ?? .localDevVPN {
         didSet {
             UserDefaults.standard.set(vpn.rawValue, forKey: "loopbackVPN")
-            if vpn == .localDevVPN { WireGuardLoopback.stop() } else { _ = prepareLoopback() }
+            if vpn != .wireGuard { WireGuardLoopback.stop() } else { _ = prepareLoopback() }
         }
     }
 
-    var vpnName: String { vpn == .wireGuard ? "WireGuard" : "LocalDevVPN" }
+    var vpnName: String { vpn.name }
+
+    /// Mobile data only: switch data off through the user's two Shortcuts while the connection is made
+    /// (iOS refuses new developer connections over cellular), then on again. Needs a VPN that keeps running
+    /// without any network (Karing / LocalDevVPN) – WireGuard shuts itself down then.
+    var autoDataSwitch: Bool = UserDefaults.standard.bool(forKey: "autoDataSwitch") {
+        didSet { UserDefaults.standard.set(autoDataSwitch, forKey: "autoDataSwitch") }
+    }
+    static let shortcutDataOff = "GPSTorner data vyp"
+    static let shortcutDataOn = "GPSTorner data zap"
+    private var dataOffRequested = false
+    private var awaitingDataOff = false
 
     let store = PairingStore()
     let onDevicePairing = OnDevicePairing()
@@ -88,6 +99,9 @@ final class DeviceLinkManager {
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.appBecameActive() }
         }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.appDidBecomeActive() }
+        }
         pathMonitor.pathUpdateHandler = { [weak self] path in
             let ifs = path.availableInterfaces.map(\.type)
             let cell = ifs.contains(.cellular) && !ifs.contains(.wifi) && path.status == .satisfied
@@ -101,6 +115,13 @@ final class DeviceLinkManager {
                 let cellChanged = self.cellularOnly != cell
                 self.cellularOnly = cell
                 if cellChanged { self.note(cell ? "Síť: jen mobilní data." : (up ? "Síť: Wi-Fi." : "Síť: bez připojení k internetu.")) }
+                if self.awaitingDataOff, !cell {
+                    self.awaitingDataOff = false
+                    self.note("Mobilní data vypnuta, připojuji se…")
+                    self.state = .idle
+                    Task { await self.connect() }
+                    return
+                }
                 guard self.outputEnabled, case .failed = self.state else { return }
                 // Mobile data just went off / Wi-Fi came → the tunnel can be made.
                 // Internet came back while a tunnel waits for the DDI signature → finish over that tunnel.
@@ -111,7 +132,7 @@ final class DeviceLinkManager {
         if outputEnabled && store.hasPairingFile { Task { await connect() } }
     }
 
-    static let cellularHelp = "Na samotných mobilních datech iOS nové spojení odmítá. Připojte se na chvíli k jakékoli Wi-Fi (stačí hotspot z jiného telefonu), počkejte na „Připojeno“ a pak Wi-Fi klidně opusťte – navázané spojení má dál běžet, dokud GPSTorner běží (výsledek ukáže sekce 6). Vypnutí mobilních dat s WireGuardem nepomůže: WireGuard se bez sítě sám vypne."
+    static let cellularHelp = "Na samotných mobilních datech iOS nové spojení odmítá. Řešení bez Wi-Fi: v sekci 2 zvolte Karing a zapněte „Vypínat data automaticky“ – GPSTorner data na pár sekund vypne zkratkou, připojí se a zase je zapne. S WireGuardem to nejde (bez sítě se sám vypne), tam se připojte na chvíli k jakékoli Wi-Fi nebo hotspotu."
 
     private func note(_ s: String) {
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
@@ -143,6 +164,13 @@ final class DeviceLinkManager {
     // MARK: Connection
 
     /// Back in the foreground: iOS may have torn down em_proxy's socket while we were suspended.
+    private func appDidBecomeActive() {
+        guard pendingDataOn else { return }
+        pendingDataOn = false
+        note("Zapínám mobilní data zkratkou „\(DeviceLinkManager.shortcutDataOn)“.")
+        runShortcut(DeviceLinkManager.shortcutDataOn)
+    }
+
     private func appBecameActive() {
         guard vpn == .wireGuard, WireGuardLoopback.isAvailableInBuild else { return }
         let dead = WireGuardLoopback.isListenerDead
@@ -179,7 +207,7 @@ final class DeviceLinkManager {
             if i < attempts { try? await Task.sleep(for: .seconds(1)) }
         }
         note("Tunel nepřenáší data na \(host) (porty \(ports.map(String.init).joined(separator: ", "))). " +
-             (vpn == .wireGuard ? "Je ve WireGuardu zapnutý tunel GPSTorner-WireGuard? Je GPSTorneru povolená Místní síť?" : "Je zapnutá LocalDevVPN?"))
+             (vpn == .wireGuard ? "Je ve WireGuardu zapnutý tunel GPSTorner-WireGuard? Je GPSTorneru povolená Místní síť?" : "Je zapnutá \(vpnName) (u Karingu: Nastavení › TUN › Loopback adresa 10.7.0.1)?"))
         return false
     }
 
@@ -205,6 +233,10 @@ final class DeviceLinkManager {
         let pairing = store.data
         guard rp != nil || pairing != nil else { state = .notConfigured; return }
         if case .connecting = state { return }
+        if cellularOnly, autoDataSwitch, vpn != .wireGuard, rp != nil, !resumeTunnel {
+            requestDataOff()
+            return
+        }
         state = .connecting("Kontroluji \(vpnName)…")
         if let err = prepareLoopback() { state = .failed(err); return }
         let reuse = resumeTunnel && rp != nil
@@ -214,10 +246,11 @@ final class DeviceLinkManager {
             note("Sonda neprošla, zkouším přesto tunel RemotePairing.")
         }
         guard probed || rp != nil else {
+            restoreDataIfNeeded()
             if cellularOnly { state = .failed(DeviceLinkManager.cellularHelp); note("Sonda selhala na mobilních datech."); scheduleReconnect(); return }
             state = .failed(vpn == .wireGuard
                 ? "WireGuard tunel nepřenáší data (\(host):62078 nedostupné). V aplikaci WireGuard zapněte tunel „GPSTorner“ a zkuste znovu."
-                : "LocalDevVPN není připojená (\(host):62078 nedostupné). Otevřete LocalDevVPN a zapněte ji.")
+                : "\(vpnName) nepřenáší data (\(host):62078 nedostupné). Zapněte ji a zkuste znovu.")
             note("VPN sonda selhala.")
             scheduleReconnect()
             return
@@ -255,6 +288,7 @@ final class DeviceLinkManager {
             steps.forEach(note)
             resumeTunnel = false
             state = .connected
+            restoreDataIfNeeded()
             note("Připojeno. Čekám na ověření přes Core Location.")
             if let p = pendingPoint { send(p) }
         } catch {
@@ -267,12 +301,46 @@ final class DeviceLinkManager {
                     ? error.localizedDescription
                     : "Spojení s iPhonem je navázané. Teď zapněte mobilní data (nebo Wi-Fi) – vývojářský obraz se podepíše přes internet a připojení se dokončí samo.")
                 if internetUp { scheduleReconnect() }
+                restoreDataIfNeeded()
                 return
             }
             resumeTunnel = false
+            restoreDataIfNeeded()
             state = .failed(cellularOnly ? DeviceLinkManager.cellularHelp + " (\(error.localizedDescription))" : error.localizedDescription)
             scheduleReconnect()
         }
+    }
+
+    private func runShortcut(_ name: String) {
+        var c = URLComponents(string: "shortcuts://run-shortcut")!
+        c.queryItems = [URLQueryItem(name: "name", value: name)]
+        if let u = c.url { UIApplication.shared.open(u) }
+    }
+
+    private func requestDataOff() {
+        state = .connecting("Vypínám mobilní data přes Zkratky…")
+        note("Spouštím zkratku „\(DeviceLinkManager.shortcutDataOff)“.")
+        awaitingDataOff = true
+        dataOffRequested = true
+        runShortcut(DeviceLinkManager.shortcutDataOff)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(25))
+            guard let self, self.awaitingDataOff else { return }
+            self.awaitingDataOff = false
+            self.dataOffRequested = false
+            self.state = .failed("Mobilní data se nevypnula. Existuje zkratka „\(DeviceLinkManager.shortcutDataOff)“ (Nastavit mobilní data: Vypnuto, pak Otevřít aplikaci GPSTorner)?")
+        }
+    }
+
+    private var pendingDataOn = false
+
+    private func restoreDataIfNeeded() {
+        guard dataOffRequested else { return }
+        dataOffRequested = false
+        // A URL can only be opened from the foreground – otherwise do it as soon as GPSTorner is back.
+        guard UIApplication.shared.applicationState == .active else { pendingDataOn = true; note("Mobilní data zapnu, až se vrátíte do GPSTorneru."); return }
+        note("Zapínám mobilní data zkratkou „\(DeviceLinkManager.shortcutDataOn)“.")
+        runShortcut(DeviceLinkManager.shortcutDataOn)
     }
 
     /// Downloads the DDI whenever internet is available, so a later connection without mobile data has it ready.

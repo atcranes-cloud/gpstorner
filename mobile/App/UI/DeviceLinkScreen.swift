@@ -47,6 +47,10 @@ struct DeviceLinkScreen: View {
                     if !WireGuardLoopback.isAvailableInBuild {
                         Label("Tato sestava neobsahuje WireGuard most (em_proxy).", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
                     }
+                } else if link.vpn == .karing {
+                    step(done: vpnOK == true, title: vpnOK == nil ? "Karing – neotestováno" : (vpnOK! ? "Karing přenáší data" : "Karing nepřenáší data"),
+                         detail: "Bezplatná aplikace Karing z App Store. V Karingu: Nastavení › TUN › Loopback adresa (Loopback Address) = 10.7.0.1, pak se připojte. Žádný server ani předplatné GPSTorner nepotřebuje. Na rozdíl od WireGuardu běží i bez sítě, takže umí připojení na samotných mobilních datech (viz níže). Nastavení Karingu jsme na iPhonu zatím neověřili.")
+                    Link(destination: URL(string: "https://apps.apple.com/app/karing/id6472431552")!) { Label("Karing v App Store", systemImage: "arrow.down.app") }
                 } else {
                     step(done: vpnOK == true, title: vpnOK == nil ? "LocalDevVPN – neotestováno" : (vpnOK! ? "LocalDevVPN je připojená" : "LocalDevVPN není připojená"),
                          detail: "Bezplatná aplikace z App Store (v některých zemích, např. v Česku, nedostupná – pak zvolte WireGuard). Vytvoří místní VPN, přes kterou GPSTorner mluví s vlastním iPhonem (žádná data neodcházejí ven). Zapněte ji před připojením.")
@@ -58,6 +62,13 @@ struct DeviceLinkScreen: View {
                     HStack { Text(probing ? "Testuji… (až 30 s)" : "Otestovat spojení"); if probing { Spacer(); ProgressView() } }
                 }
                 .disabled(probing)
+                if link.vpn != .wireGuard {
+                    Toggle("Na mobilních datech vypínat data automaticky", isOn: $link.autoDataSwitch)
+                    if link.autoDataSwitch {
+                        Text("iOS odmítá nové spojení přes mobilní data. GPSTorner proto při připojování spustí zkratku „\(DeviceLinkManager.shortcutDataOff)“, připojí se a pak zkratku „\(DeviceLinkManager.shortcutDataOn)“. Vytvořte si je jednou v aplikaci Zkratky: 1) akce „Nastavit mobilní data“ = Vypnuto, pak „Otevřít aplikaci“ GPSTorner; 2) totéž se Zapnuto. Data jsou vypnutá jen pár sekund.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
             } header: { Text("2. Místní VPN") }
 
             Section {
@@ -133,7 +144,7 @@ struct DeviceLinkScreen: View {
                 bullet("Simulace v iOS trvá jen dokud GPSTorner drží spojení. Když iOS aplikaci uspí nebo ukončí, poloha se může vrátit na skutečnou – stav to ukáže při dalším otevření.")
                 bullet("Po restartu iPhonu je třeba GPSTorner znovu otevřít a připojit (vývojářský obraz se připojí znovu).")
                 bullet("S WireGuardem musí GPSTorner běžet (most em_proxy je uvnitř aplikace). Když ho iOS ukončí, tunel přestane přenášet data, dokud aplikaci znovu neotevřete.")
-                bullet("Na samotných mobilních datech iOS nové spojení odmítá (ověřeno na iPhonu). Spojení navažte na jakékoli Wi-Fi (i hotspot z jiného telefonu), pak ji můžete opustit. Vypnutí dat s WireGuardem nepomůže – WireGuard se bez sítě sám vypne. Vývojářský obraz se napoprvé stahuje a podepisuje přes internet.")
+                bullet("Na samotných mobilních datech iOS nové spojení odmítá (ověřeno na iPhonu). Bez Wi-Fi to jde jen s Karingem (nebo LocalDevVPN) a krátkým vypnutím dat – automaticky přes Zkratky. WireGuard se bez sítě sám vypne, s ním je potřeba na chvíli jakákoli Wi-Fi. Vývojářský obraz se po restartu iPhonu jednou podepisuje přes internet.")
                 bullet("Změna kódu iPhonu nebo „Resetovat polohu a soukromí“ párovací soubor zneplatní.")
                 bullet("Podpis aplikace z bezplatného Apple účtu platí 7 dní, pak je nutné ji z Macu znovu nainstalovat.")
             }
