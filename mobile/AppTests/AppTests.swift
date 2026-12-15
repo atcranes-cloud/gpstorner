@@ -80,7 +80,11 @@ final class AppTests: XCTestCase {
         addr.sin_addr.s_addr = inet_addr("127.0.0.1")
         let rc = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
         XCTAssertEqual(rc, -1, "port 51820 should already be bound by em_proxy")
+        XCTAssertFalse(WireGuardLoopback.isListenerDead)
+        XCTAssertNil(WireGuardLoopback.reviveIfNeeded())
         WireGuardLoopback.stop()
         XCTAssertFalse(WireGuardLoopback.isRunning)
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertTrue(WireGuardLoopback.isListenerDead, "em_proxy should release the port after stop")
     }
 }

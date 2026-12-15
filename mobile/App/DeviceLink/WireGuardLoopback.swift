@@ -65,6 +65,26 @@ enum WireGuardLoopback {
         return start()
     }
 
+    /// True when em_proxy's UDP socket is really gone (we can bind its port ourselves). Restarting a live bridge
+    /// would force WireGuard into a new handshake (~15 s without data), so we only restart a dead one.
+    static var isListenerDead: Bool {
+        let fd = socket(AF_INET, SOCK_DGRAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var a = sockaddr_in()
+        a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); a.sin_family = sa_family_t(AF_INET)
+        a.sin_port = in_port_t(51820).bigEndian; a.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let rc = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        return rc == 0
+    }
+
+    /// Restarts the bridge only if iOS killed its socket while the app was suspended.
+    static func reviveIfNeeded() -> String? {
+        guard isRunning else { return start() }
+        guard isListenerDead else { return nil }
+        return restart()
+    }
+
     static var isRunning: Bool { lock.lock(); defer { lock.unlock() }; return running }
 
     /// The ready-made tunnel for the WireGuard app (bundled in the app as GPSTorner-WireGuard.conf).

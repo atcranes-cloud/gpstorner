@@ -114,14 +114,16 @@ final class DeviceLinkManager {
     /// Back in the foreground: iOS may have torn down em_proxy's socket while we were suspended.
     private func appBecameActive() {
         guard vpn == .wireGuard, WireGuardLoopback.isAvailableInBuild else { return }
-        if let err = WireGuardLoopback.restart() { note(err) } else { note("WireGuard most znovu spuštěn (návrat do aplikace).") }
+        let dead = WireGuardLoopback.isListenerDead
+        if let err = WireGuardLoopback.reviveIfNeeded() { note(err) }
+        else if dead { note("WireGuard most obnoven (iOS ho při uspání zavřel).") }
     }
 
     /// With WireGuard, the em_proxy listener must run inside GPSTorner before the tunnel can carry anything.
     private func prepareLoopback() -> String? {
         guard vpn == .wireGuard else { return nil }
-        let wasRunning = WireGuardLoopback.isRunning
-        let err = WireGuardLoopback.start()
+        let wasRunning = WireGuardLoopback.isRunning && !WireGuardLoopback.isListenerDead
+        let err = WireGuardLoopback.reviveIfNeeded()
         if err == nil, !wasRunning { note("WireGuard most běží na \(WireGuardLoopback.bindAddress).") }
         return err
     }
