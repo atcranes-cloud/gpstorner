@@ -111,7 +111,7 @@ final class DeviceLinkManager {
         if outputEnabled && store.hasPairingFile { Task { await connect() } }
     }
 
-    static let cellularHelp = "Na mobilních datech iOS navázání spojení odmítá. Otevřete Ovládací centrum a na chvíli vypněte Mobilní data – GPSTorner se připojí sám. Pak data zase zapněte, spojení má běžet dál (výsledek ukáže sekce 6). Nebo se připojte na Wi-Fi."
+    static let cellularHelp = "Na samotných mobilních datech iOS nové spojení odmítá. Připojte se na chvíli k jakékoli Wi-Fi (stačí hotspot z jiného telefonu), počkejte na „Připojeno“ a pak Wi-Fi klidně opusťte – navázané spojení má dál běžet, dokud GPSTorner běží (výsledek ukáže sekce 6). Vypnutí mobilních dat s WireGuardem nepomůže: WireGuard se bez sítě sám vypne."
 
     private func note(_ s: String) {
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
