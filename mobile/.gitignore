@@ -1,0 +1,8 @@
+.build/
+DerivedData/
+*.xcodeproj/
+Vendor/IDevice.xcframework/
+Vendor/IDEVICE-*.txt
+xcuserdata/
+Vendor/EMProxy.xcframework/
+Vendor/EMPROXY-*.txt
