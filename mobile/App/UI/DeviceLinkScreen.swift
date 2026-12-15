@@ -133,7 +133,7 @@ struct DeviceLinkScreen: View {
                 bullet("Simulace v iOS trvá jen dokud GPSTorner drží spojení. Když iOS aplikaci uspí nebo ukončí, poloha se může vrátit na skutečnou – stav to ukáže při dalším otevření.")
                 bullet("Po restartu iPhonu je třeba GPSTorner znovu otevřít a připojit (vývojářský obraz se připojí znovu).")
                 bullet("S WireGuardem musí GPSTorner běžet (most em_proxy je uvnitř aplikace). Když ho iOS ukončí, tunel přestane přenášet data, dokud aplikaci znovu neotevřete.")
-                bullet("Na mobilních datech iOS samotné navázání spojení odmítá (ověřeno na iPhonu). Spojení proto navažte na Wi-Fi, nebo s vypnutými mobilními daty – pak data zase zapněte a spojení běží dál. Vývojářský obraz se napoprvé stahuje a podepisuje přes internet.")
+                bullet("Na samotných mobilních datech iOS nové spojení odmítá (ověřeno na iPhonu). Spojení navažte na jakékoli Wi-Fi (i hotspot z jiného telefonu), pak ji můžete opustit. Vypnutí dat s WireGuardem nepomůže – WireGuard se bez sítě sám vypne. Vývojářský obraz se napoprvé stahuje a podepisuje přes internet.")
                 bullet("Změna kódu iPhonu nebo „Resetovat polohu a soukromí“ párovací soubor zneplatní.")
                 bullet("Podpis aplikace z bezplatného Apple účtu platí 7 dní, pak je nutné ji z Macu znovu nainstalovat.")
             }
