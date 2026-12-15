@@ -22,6 +22,9 @@ enum DeviceLinkError: LocalizedError {
     /// Human hints for the failures people actually hit.
     static func hint(code: Int, message: String) -> String {
         let m = message.lowercased()
+        if m.contains("tss") || m.contains("reqwest") || m.contains("http") || m.contains("dns") {
+            return "\(message) – podpis vývojářského obrazu od Applu (TSS) vyžaduje internet. Zkontrolujte Wi-Fi a zkuste znovu."
+        }
         if m.contains("developer mode") || m.contains("developermode") { return "\(message) – zapněte Vývojářský režim (Nastavení › Soukromí a zabezpečení)." }
         if m.contains("password") || m.contains("locked") { return "\(message) – odemkněte iPhone a zkuste to znovu." }
         if m.contains("pairing") || m.contains("invalidhostid") || m.contains("invalid host") { return "\(message) – párovací soubor neplatí (změna kódu / reset důvěry). Vytvořte nový." }
@@ -199,75 +202,6 @@ actor DeviceLinkWorker {
                 steps.append("Vývojářský obraz (cryptex) nainstalován.")
             }
         } else if try !isDDIMountedRSD() {
-            let ecid = try uniqueChipIDRSD()
-            let image = try Data(contentsOf: ddi.image)
-            let tc = try Data(contentsOf: ddi.trustCache)
-            let bm = try Data(contentsOf: ddi.manifest)
-            var im: OpaquePointer?
-            try check(image_mounter_connect_rsd(ad, hs, &im), "Image mounter")
-            defer { image_mounter_free(im) }
-            let merr = image.withUnsafeBytes { i in tc.withUnsafeBytes { t in bm.withUnsafeBytes { b in
-                image_mounter_mount_personalized_rsd(im, ad, hs,
-                                                     i.bindMemory(to: UInt8.self).baseAddress, i.count,
-                                                     t.bindMemory(to: UInt8.self).baseAddress, t.count,
-                                                     b.bindMemory(to: UInt8.self).baseAddress, b.count,
-                                                     nil, ecid)
-            } } }
-            try check(merr, "Připojení vývojářského obrazu")
-            steps.append("Vývojářský obraz připojen.")
-        } else {
-            steps.append("Vývojářský obraz už je připojen.")
-        }
-
-        var rs: OpaquePointer?
-        try check(remote_server_connect_rsd(ad, hs, &rs), "Instruments server")
-        remoteServer = rs
-        var ls: OpaquePointer?
-        try check(location_simulation_new(rs, &ls), "Služba simulace polohy")
-        locationSim = ls
-        steps.append("Služba simulace polohy připravena.")
-        return steps
-    }
-
-    /// iOS 26/27 path (the one Apple's own tools use now): RemotePairing tunnel with an RPPairing record that the
-    /// iPhone itself created ("Pair with GPSTorner" in Developer Mode settings). Classic lockdown over the network is
-    /// refused by recent iOS (the device closes the socket – "Broken pipe").
-    func connectRemotePairing(host: String, port: UInt16, rpPairing: Data, ddi: DDIFiles) throws -> [String] {
-        _ = DeviceLinkWorker.loggerOnce
-        teardown()
-        var steps: [String] = []
-
-        var rpf: OpaquePointer?
-        try rpPairing.withUnsafeBytes { raw in
-            try check(rp_pairing_file_from_bytes(raw.bindMemory(to: UInt8.self).baseAddress, UInt(raw.count), &rpf), "Načtení párování")
-        }
-        defer { rp_pairing_file_free(rpf) }
-
-        var addr = sockaddr_in()
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = port.bigEndian
-        guard inet_pton(AF_INET, host, &addr.sin_addr) == 1 else { throw DeviceLinkError.io("Neplatná adresa \(host)") }
-        var ad: OpaquePointer?
-        var hs: OpaquePointer?
-        let terr = withUnsafePointer(to: &addr) { p in
-            p.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                tunnel_create_rppairing($0, socklen_t(MemoryLayout<sockaddr_in>.size), "GPSTorner", rpf, nil, nil, &ad, &hs)
-            }
-        }
-        try check(terr, "Tunel RemotePairing")
-        adapter = ad
-        handshake = hs
-        steps.append("Tunel RemotePairing vytvořen (\(host):\(port)).")
-
-        var hb: OpaquePointer?
-        try check(heartbeat_connect_rsd(ad, hs, &hb), "Heartbeat")
-        let thread = HeartbeatThread(client: hb)
-        thread.start()
-        heartbeat = thread
-        steps.append("Heartbeat běží.")
-
-        if try !isDDIMountedRSD() {
             let ecid = try uniqueChipIDRSD()
             let image = try Data(contentsOf: ddi.image)
             let tc = try Data(contentsOf: ddi.trustCache)

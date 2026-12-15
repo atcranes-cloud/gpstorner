@@ -60,6 +60,8 @@ final class DeviceLinkManager {
     let ddi = DDIStore()
     private let worker = DeviceLinkWorker()
     private var reconnectTask: Task<Void, Never>?
+    /// Last point the simulation asked for – re-sent right after a (re)connect so iOS doesn't wait for the next tick.
+    private var pendingPoint: GeoPoint?
 
     static var isAvailableInBuild: Bool { DeviceLinkWorker.isAvailable }
 
@@ -218,6 +220,7 @@ final class DeviceLinkManager {
             steps.forEach(note)
             state = .connected
             note("Připojeno. Čekám na ověření přes Core Location.")
+            if let p = pendingPoint { send(p) }
         } catch {
             state = .failed(error.localizedDescription)
             note("Připojení selhalo: \(error.localizedDescription)")
@@ -243,6 +246,7 @@ final class DeviceLinkManager {
     }
 
     func send(_ p: GeoPoint) {
+        pendingPoint = p
         guard outputEnabled, state == .connected else { return }
         Task {
             do {
@@ -259,6 +263,7 @@ final class DeviceLinkManager {
     /// Instant Reset on the device: tells iOS to stop simulating (real GPS returns).
     func clear() {
         lastSentAt = nil
+        pendingPoint = nil
         guard state == .connected else { return }
         Task {
             do { try await worker.clear(); self.note("Simulovaná poloha v iOS zrušena.") }
