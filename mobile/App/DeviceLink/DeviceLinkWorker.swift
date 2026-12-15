@@ -22,6 +22,9 @@ enum DeviceLinkError: LocalizedError {
     /// Human hints for the failures people actually hit.
     static func hint(code: Int, message: String) -> String {
         let m = message.lowercased()
+        if m.contains("cannot read") || m.contains("baddddibundle") || m.contains("bad ddi") {
+            return "\(message) – vývojářský obraz ještě není stažený. Připojte se jednou k internetu (Wi-Fi nebo data), stáhne se sám."
+        }
         if m.contains("tss") || m.contains("reqwest") || m.contains("http") || m.contains("dns") {
             return "\(message) – podpis vývojářského obrazu od Applu (TSS) vyžaduje internet. Zkontrolujte Wi-Fi a zkuste znovu."
         }
@@ -37,6 +40,9 @@ enum DeviceLinkError: LocalizedError {
 /// Owns every handle of the idevice C library. All blocking FFI calls run on this actor's own thread,
 /// never on the main thread.
 actor DeviceLinkWorker {
+    static let ddiLoadStep = "Načtení vývojářského obrazu"
+    static let ddiInstallStep = "Instalace vývojářského obrazu"
+
     static var isAvailable: Bool {
         #if canImport(IDevice)
         true
@@ -148,10 +154,18 @@ actor DeviceLinkWorker {
     /// iOS 26/27 path (the one Apple's own tools use now): RemotePairing tunnel with an RPPairing record that the
     /// iPhone itself created ("Pair with GPSTorner" in Developer Mode settings). Classic lockdown over the network is
     /// refused by recent iOS (the device closes the socket – "Broken pipe").
-    func connectRemotePairing(host: String, port: UInt16, rpPairing: Data, ddi: DDIFiles) throws -> [String] {
+    func connectRemotePairing(host: String, port: UInt16, rpPairing: Data, ddi: DDIFiles, reuseTunnel: Bool = false) throws -> [String] {
         _ = DeviceLinkWorker.loggerOnce
-        teardown()
         var steps: [String] = []
+        if reuseTunnel, adapter != nil, handshake != nil, heartbeat?.isAlive == true {
+            // The tunnel was made while mobile data was off; only the steps after it (DDI signing needs internet) are retried.
+            if let ls = locationSim { location_simulation_free(ls) }
+            if let rs = remoteServer { remote_server_free(rs) }
+            locationSim = nil; remoteServer = nil
+            steps.append("Používám už navázaný tunel RemotePairing.")
+            return steps + (try servicesOverRSD(ddi: ddi))
+        }
+        teardown()
 
         var rpf: OpaquePointer?
         try rpPairing.withUnsafeBytes { raw in
@@ -182,7 +196,13 @@ actor DeviceLinkWorker {
         thread.start()
         heartbeat = thread
         steps.append("Heartbeat běží.")
+        return steps + (try servicesOverRSD(ddi: ddi))
+    }
 
+    /// DDI + instruments location service over an existing RSD tunnel.
+    private func servicesOverRSD(ddi: DDIFiles) throws -> [String] {
+        guard let ad = adapter, let hs = handshake else { throw DeviceLinkError.notConnected }
+        var steps: [String] = []
         if ddi.cryptex {
             // iOS 26.4+ / 27: the Developer Disk Image is a cryptex installed through cryptexd.
             var installed: UnsafeMutablePointer<InstalledCryptexC>?
@@ -194,10 +214,10 @@ actor DeviceLinkWorker {
                 steps.append("Vývojářský obraz (cryptex) už je nainstalován.")
             } else {
                 var assets: OpaquePointer?
-                try check(cryptex1_assets_load(ddi.directory.path, &assets), "Načtení vývojářského obrazu")
+                try check(cryptex1_assets_load(ddi.directory.path, &assets), DeviceLinkWorker.ddiLoadStep)
                 defer { cryptex1_assets_free(assets) }
                 var out: UnsafeMutablePointer<InstalledCryptexC>?
-                try check(cryptexd_install_ddi(ad, hs, assets, &out), "Instalace vývojářského obrazu")
+                try check(cryptexd_install_ddi(ad, hs, assets, &out), DeviceLinkWorker.ddiInstallStep)
                 cryptexd_free_installed_cryptex(out)
                 steps.append("Vývojářský obraz (cryptex) nainstalován.")
             }
@@ -320,7 +340,7 @@ actor DeviceLinkWorker {
     }
     #else
     func connect(host: String, pairing: Data, ddi: DDIFiles) throws -> [String] { throw DeviceLinkError.unavailable }
-    func connectRemotePairing(host: String, port: UInt16, rpPairing: Data, ddi: DDIFiles) throws -> [String] { throw DeviceLinkError.unavailable }
+    func connectRemotePairing(host: String, port: UInt16, rpPairing: Data, ddi: DDIFiles, reuseTunnel: Bool = false) throws -> [String] { throw DeviceLinkError.unavailable }
     static func isValidRemotePairing(_ data: Data) -> Bool { false }
     func set(_ p: GeoPoint) throws { throw DeviceLinkError.unavailable }
     func clear() throws { throw DeviceLinkError.unavailable }
@@ -348,8 +368,14 @@ final class HeartbeatThread: Thread, @unchecked Sendable {
             interval = next + 5
         }
         heartbeat_client_free(client)
+        doneLock.lock(); done = true; doneLock.unlock()
     }
 
     func stop() { lock.lock(); stopped = true; lock.unlock() }
+
+    private let doneLock = NSLock()
+    private var done = false
+    /// False once the device stopped answering (tunnel gone) or stop() was called.
+    var isAlive: Bool { doneLock.lock(); defer { doneLock.unlock() }; return !done && !isFinished }
 }
 #endif

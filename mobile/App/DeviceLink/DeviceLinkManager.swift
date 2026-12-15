@@ -32,6 +32,13 @@ final class DeviceLinkManager {
     private(set) var lastSentAt: Date?
     private(set) var log: [String] = []
     private(set) var ddiDownloadProgress: Double?
+    /// iPhone has mobile data but no Wi-Fi. iOS answers the developer services through the loopback VPN only
+    /// when the connection is *started* without an active cellular link (verified: works on Wi-Fi, fails on cellular).
+    private(set) var cellularOnly = false
+    private let pathMonitor = NWPathMonitor()
+    /// The tunnel is up but signing the DDI needed internet (mobile data was off) – the next attempt reuses the tunnel.
+    private var resumeTunnel = false
+    private var internetUp = false
     /// The user switched "Změnit polohu iPhonu" on.
     var outputEnabled: Bool = UserDefaults.standard.bool(forKey: "deviceOutputEnabled") {
         didSet {
@@ -81,8 +88,30 @@ final class DeviceLinkManager {
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.appBecameActive() }
         }
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let ifs = path.availableInterfaces.map(\.type)
+            let cell = ifs.contains(.cellular) && !ifs.contains(.wifi) && path.status == .satisfied
+            let up = path.status == .satisfied
+            Task { @MainActor in
+                guard let self else { return }
+                let wasUp = self.internetUp
+                self.internetUp = up
+                if up, !wasUp, self.outputEnabled, !self.ddi.isDownloaded { Task { await self.prefetchDDI() } }
+                guard self.cellularOnly != cell || up != wasUp else { return }
+                let cellChanged = self.cellularOnly != cell
+                self.cellularOnly = cell
+                if cellChanged { self.note(cell ? "Síť: jen mobilní data." : (up ? "Síť: Wi-Fi." : "Síť: bez připojení k internetu.")) }
+                guard self.outputEnabled, case .failed = self.state else { return }
+                // Mobile data just went off / Wi-Fi came → the tunnel can be made.
+                // Internet came back while a tunnel waits for the DDI signature → finish over that tunnel.
+                if (!cell && cellChanged) || (self.resumeTunnel && up) { Task { await self.connect() } }
+            }
+        }
+        pathMonitor.start(queue: .global(qos: .utility))
         if outputEnabled && store.hasPairingFile { Task { await connect() } }
     }
+
+    static let cellularHelp = "Na mobilních datech iOS navázání spojení odmítá. Otevřete Ovládací centrum a na chvíli vypněte Mobilní data – GPSTorner se připojí sám. Pak data zase zapněte, spojení má běžet dál (výsledek ukáže sekce 6). Nebo se připojte na Wi-Fi."
 
     private func note(_ s: String) {
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
@@ -178,12 +207,14 @@ final class DeviceLinkManager {
         if case .connecting = state { return }
         state = .connecting("Kontroluji \(vpnName)…")
         if let err = prepareLoopback() { state = .failed(err); return }
-        let probed = await probeVPN()
+        let reuse = resumeTunnel && rp != nil
+        let probed = reuse ? true : await probeVPN()
         if !probed && rp != nil {
             // With RemotePairing try the real tunnel anyway – its error says more than the probe.
             note("Sonda neprošla, zkouším přesto tunel RemotePairing.")
         }
         guard probed || rp != nil else {
+            if cellularOnly { state = .failed(DeviceLinkManager.cellularHelp); note("Sonda selhala na mobilních datech."); scheduleReconnect(); return }
             state = .failed(vpn == .wireGuard
                 ? "WireGuard tunel nepřenáší data (\(host):62078 nedostupné). V aplikaci WireGuard zapněte tunel „GPSTorner“ a zkuste znovu."
                 : "LocalDevVPN není připojená (\(host):62078 nedostupné). Otevřete LocalDevVPN a zapněte ji.")
@@ -199,8 +230,8 @@ final class DeviceLinkManager {
                 note("Vývojářský obraz stažen.")
             } catch {
                 ddiDownloadProgress = nil
-                state = .failed("Stažení vývojářského obrazu selhalo: \(error.localizedDescription)")
-                return
+                // Not fatal: after the first install the image stays on the iPhone until it restarts.
+                note("Stažení vývojářského obrazu selhalo (\(error.localizedDescription)) – zkusím, zda už v iPhonu je.")
             }
         }
         state = .connecting("Připojuji se k iPhonu…")
@@ -209,23 +240,50 @@ final class DeviceLinkManager {
         do {
             let steps: [String]
             if let rp {
-                state = .connecting("Hledám port RemotePairing…")
-                let port = await RemotePairingPort.discover()
-                note("RemotePairing port \(port.port) (\(port.source)).")
+                var port: UInt16 = 0
+                if !reuse {
+                    state = .connecting("Hledám port RemotePairing…")
+                    let found = await RemotePairingPort.discover()
+                    port = found.port
+                    note("RemotePairing port \(found.port) (\(found.source)).")
+                }
                 state = .connecting("Připojuji se k iPhonu (RemotePairing)…")
-                steps = try await worker.connectRemotePairing(host: host, port: port.port, rpPairing: rp, ddi: files)
+                steps = try await worker.connectRemotePairing(host: host, port: port == 0 ? 49152 : port, rpPairing: rp, ddi: files, reuseTunnel: reuse)
             } else {
                 steps = try await worker.connect(host: host, pairing: pairing!, ddi: files)
             }
             steps.forEach(note)
+            resumeTunnel = false
             state = .connected
             note("Připojeno. Čekám na ověření přes Core Location.")
             if let p = pendingPoint { send(p) }
         } catch {
-            state = .failed(error.localizedDescription)
             note("Připojení selhalo: \(error.localizedDescription)")
+            if rp != nil, case let DeviceLinkError.ffi(step, _, _) = error,
+               step == DeviceLinkWorker.ddiInstallStep || step == DeviceLinkWorker.ddiLoadStep {
+                // Tunnel is up (made without mobile data); the image just needs Apple's signature over the internet.
+                resumeTunnel = true
+                state = .failed(internetUp
+                    ? error.localizedDescription
+                    : "Spojení s iPhonem je navázané. Teď zapněte mobilní data (nebo Wi-Fi) – vývojářský obraz se podepíše přes internet a připojení se dokončí samo.")
+                if internetUp { scheduleReconnect() }
+                return
+            }
+            resumeTunnel = false
+            state = .failed(cellularOnly ? DeviceLinkManager.cellularHelp + " (\(error.localizedDescription))" : error.localizedDescription)
             scheduleReconnect()
         }
+    }
+
+    /// Downloads the DDI whenever internet is available, so a later connection without mobile data has it ready.
+    private func prefetchDDI() async {
+        guard !ddi.isDownloaded, ddiDownloadProgress == nil else { return }
+        ddiDownloadProgress = 0
+        do {
+            try await ddi.download { p in Task { @MainActor in self.ddiDownloadProgress = p } }
+            note("Vývojářský obraz stažen předem.")
+        } catch { note("Předběžné stažení obrazu selhalo: \(error.localizedDescription)") }
+        ddiDownloadProgress = nil
     }
 
     private func scheduleReconnect() {

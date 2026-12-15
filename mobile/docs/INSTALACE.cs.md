@@ -143,3 +143,14 @@ každých 7 dní přes LocalDevVPN – počítač už nepotřebujete.
 
 Pro funkci „Poloha iPhonu“ dál platí kroky 7–8 z varianty A (párovací soubor pro GPSTorner + LocalDevVPN nebo WireGuard).
 Limit bezplatného Apple ID: 3 aplikace (SideStore + GPSTorner se vejdou).
+
+## Bez Wi-Fi, jen na mobilních datech (iOS 27)
+
+Na iPhonu jsme ověřili, že když je zapnutý jen mobilní internet, iOS navázání spojení s vývojářskou službou odmítne. Na Wi-Fi spojení funguje. Postup pro mobilní data:
+
+1. Mějte zapnutý tunel GPSTorner v aplikaci WireGuard a v GPSTorneru zapněte „Měnit polohu iPhonu“.
+2. V Ovládacím centru na chvíli **vypněte Mobilní data**. GPSTorner se sám připojí k iPhonu.
+3. Pokud je to první připojení od restartu iPhonu, aplikace napíše, že spojení je navázané a čeká na internet. **Zapněte Mobilní data** a vývojářský obraz se podepíše u Applu. Připojení se pak dokončí samo.
+4. Data nechte zapnutá. Spojení by mělo běžet dál. Jestli iOS opravdu hlásí simulovanou polohu, ukáže sekce 6 „Ověření“.
+
+Vývojářský obraz (17 MB) se stáhne sám, kdykoli je internet. Po první instalaci zůstane v iPhonu až do jeho restartu. Na mobilních datech jsme tento postup zatím neověřili.
